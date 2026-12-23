@@ -27,3 +27,15 @@ CREATE TABLE IF NOT EXISTS sessions (
     user_id integer NOT NULL REFERENCES users(id),
     expires_at timestamptz NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS predictions (
+    match_id text NOT NULL REFERENCES matches(id),
+    game_id integer NOT NULL,
+    innings integer NOT NULL,
+    over_no integer NOT NULL,
+    user_id integer NOT NULL REFERENCES users(id),
+    bucket text NOT NULL CHECK (bucket IN ('0-5','6-10','11+')),
+    points integer CHECK (points IN (0,3,10)),
+    voided boolean NOT NULL DEFAULT false,
+    PRIMARY KEY (match_id, game_id, innings, over_no, user_id)
+);

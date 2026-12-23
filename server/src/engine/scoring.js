@@ -64,6 +64,7 @@ export function applyBall(state, ball) {
     }
     return {
         ...s, seq: s.seq + 1, runs, wickets, legalBalls, striker, partner,
+        lastOver: Math.floor(s.legalBalls / 6) + 1,
         extras: s.extras + (legal ? 0 : ball.runs),
         freeHit: ball.type === 'NO_BALL' || (!legal && s.freeHit),
         overs: getOvers(legalBalls), runRate: calculateRunRate(runs, legalBalls),

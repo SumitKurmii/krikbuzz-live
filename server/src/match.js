@@ -1,3 +1,4 @@
+import { predictionWindow, settle } from './predictions.js';
 import { beforeNextBall, delivery } from './engine/scoring.js';
 import { generateBall } from './engine/simulator.js';
 
@@ -27,11 +28,14 @@ export function writeBall(db, { force = false, draw = generateBall } = {}) {
         let ball = draw();
         if (next.freeHit && ball.type === 'WICKET') ball = { type: 'DOT', runs: 0 };
         const event = delivery(next, ball, now);
+        event.nextPrediction = predictionWindow(event.score);
         await tx.query(
             'INSERT INTO balls(match_id,seq,game_id,innings,over_no,event) VALUES ($1,$2,$3,$4,$5,$6)',
             [event.matchId,event.seq,event.gameId,event.innings,event.over,JSON.stringify(event)]);
+        const changed = await settle(tx,event);
         await tx.query('UPDATE matches SET state=$1, next_due_ms=$2 WHERE id=$3',
             [JSON.stringify(event.score),now + INTERVAL,event.matchId]);
+        if (changed) event.leaderboardChanged = true;
         return event;
     });
 }
