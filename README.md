@@ -1,6 +1,6 @@
 # Krikbuzz Live
 
-Backend milestone for a continuous simulated India vs Australia T10 stream. One HTTP server handles Express and WebSockets. This branch has no web UI yet.
+Mobile React match centre for a continuous simulated India vs Australia T10 stream. One HTTP server handles Express and WebSockets.
 
 ## Run locally
 
@@ -10,10 +10,11 @@ Use Node 24. From the repository root run
 cd server
 npm ci
 npm test
+npm run build
 npm start
 ```
 
-No account or database setup is needed for development. PGlite saves to server/.data and supports one running process. For a hosted server set DATABASE_URL to a persistent PostgreSQL database and PORT to the assigned port. Tables initialize at boot. Keep secrets out of git. Run **one replica** until a cross-process broadcaster exists.
+Open http://localhost:7001 in a browser. Repeat the build after editing server/web. No account or database setup is needed for development. PGlite saves to server/.data and supports one running process. For a hosted server set DATABASE_URL to a persistent PostgreSQL database and PORT to the assigned port. Tables initialize at boot. Keep secrets out of git. Run **one replica** until a cross-process broadcaster exists.
 
 In another terminal inside server run
 
@@ -54,4 +55,17 @@ npm test uses isolated embedded databases by default. To exercise native Postgre
 
 At 100,000 fans, measure network throughput, socket buffers and event-loop delay. Split sockets across gateways, use a single clock with Redis pub/sub after commit, and recover missed notifications from SQL sequence history. The current single-process hub does not forward events between instances. Plan storage for 34,560 deliveries per day at 2.5 seconds each.
 
-Still pending are the mobile client, moderated persistent chat, grounded AI commentary and Q&A, deployment and public verification. Raw WebSocket chat is disabled so it cannot bypass moderation. AI assisted with backend implementation, test design and documentation. Review the commits and rerun the tests before the walkthrough.
+## Chat, questions and commentary
+
+- POST /api/matches/demo/chat with a bearer token and {"text":"Good over!"}. GET the same URL for the latest 50 messages. The server checks moderation before storing anything. It locks the user row for the final count and insert, then publishes after commit. Abuse returns 422, excess messages return 429 and moderation errors with a configured provider return 503. Incoming raw WebSocket messages cannot bypass the API.
+- POST /api/matches/demo/ask with {"question":"Who is the top scorer?"}. Gemini chooses a supported topic. Only fixed application code and parameterized SQL produce the answer. A sequence cutoff keeps all statistics at one point in time. Batting totals exclude extras. A model can still misunderstand a question, so test unsupported and ambiguous prompts.
+- For Gemini, set GEMINI_API_KEY in the server environment, optionally overriding GEMINI_MODEL. Never put the key in the React app or commit .env. Model calls send only the relevant question, chat text or delivery outcome. Use synthetic test data. Check your project's model access and quotas before public testing.
+- A call every 2.5 seconds would consume 34,560 requests a day. The server instead requests reusable lines for each outcome and run combination in the background. The first occurrence and failures use rule-based prose. Later balls combine cached reactions with the actual names and runs. Inspect commentarySource on each ball. This is not a unique model call per ball. Review generated phrases for accuracy before submission.
+- Without a key the local demo uses a keyword filter, a narrow question parser and factual delivery templates. These fallbacks do not verify live Gemini behavior. The automated provider test mocks HTTP. For live testing try friendly chat, an indirect insult, a top scorer question and repeated ball outcomes. Verify HTTP status codes and the source field.
+- The offline scorecard keeps up to 150 deliveries on the device. The service worker caches public assets only. Load once online via HTTPS or localhost, wait for a score, switch offline and reload. Recent data displays with an offline indicator until the socket catches up. Voice questions use browser speech recognition where available and require microphone permission.
+
+## Release checklist
+
+Use server as the service root. Install with npm ci --include=dev, run npm run build, then npm start. Use a persistent PostgreSQL database and an always-running Node host with WebSocket upgrades. Verify /api/health and run the 50-client script on the public origin. Test on a real phone, check Gemini availability, and test the simulation overnight before submission.
+
+AI assisted with implementation, testing and documentation. Start the walkthrough with src/engine/scoring.js, then src/match.js, src/stream.js and web/live.js. Inspect the tests before explaining the failure cases. Public deployment, live model evaluation, Redis, wicket push and innings summaries remain outside this branch.
