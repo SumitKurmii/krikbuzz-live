@@ -1,59 +1,37 @@
-import express from "express";
-import http from "node:http"
-import WebSocket ,{ WebSocketServer } from "ws";
-import "dotenv/config"
+import 'dotenv/config';
+import { openDatabase } from './src/database.js';
+import { createApp } from './src/app.js';
+import { INTERVAL, readMatch } from './src/match.js';
 
-const app=express();
-const server=http.createServer(app);
-const PORT =process.env.PORT||7001;
-app.use(express.json());
+const db = await openDatabase(process.env.DATABASE_URL);
+const { server, tick, wss } = createApp(db);
+const PORT = Number(process.env.PORT || 7001);
+let timer;
+let stopping = false;
 
-app.get("/api/health",(req,res)=>{
-    res.status(200).json({
-        "status":"ok"
-    })
-})
-const wss=new WebSocketServer({
-    server,
-    path:"/ws"
+// One clock per process. Wait for the write before scheduling the next tick.
+async function simulate() {
+    let delay = 250;
+    try {
+        const event = await tick();
+        const due = event ? event.createdAtMs + INTERVAL : Number((await readMatch(db)).next_due_ms);
+        delay = Math.max(1, Math.min(INTERVAL, due - Date.now()));
+    } catch (err) {
+        console.error('Delivery failed, retrying', err.message);
+    }
+    if (!stopping) timer = setTimeout(simulate, delay);
+}
+
+server.listen(PORT, () => {
+    console.log('Krikbuzz listening on port', server.address().port);
+    void simulate();
 });
 
-wss.on("connection",(socket)=>{
-    
-    console.log("New client connected");
-    socket.send("Welcome to Krikbuzz Live");
-    socket.on("message",(message)=>{
-       broadcast({
-        type:"chat", 
-        text:message.toString()
-       })
-    })
-    socket.on("close",()=>{
-        console.log("Client disconnected");
-    })
-    socket.on("error",(error)=>{
-        console.log(error.message);
-    })
-})
-
-function broadcast(data){
-    const message =JSON.stringify(data);
-    for(const client of wss.clients){
-        if(client.readyState===WebSocket.OPEN){
-            client.send(message);
-        }
-    }
+function stop() {
+    stopping = true;
+    clearTimeout(timer);
+    for (const socket of wss.clients) socket.terminate();
+    server.close(() => db.close());
 }
-let seq=0
-setInterval(()=>{
-  seq++
-  broadcast({
-        "type":"ball",
-        "matchId":"demo",
-        "seq":seq
-    })
-    }
-    ,2500)
-server.listen(PORT,()=>{
-    console.log(`ServerRunning at http://localhost:${PORT}`)
-})
+process.once('SIGINT', stop);
+process.once('SIGTERM', stop);
