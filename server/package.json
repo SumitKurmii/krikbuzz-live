@@ -5,8 +5,9 @@
   "main": "server.js",
   "scripts": {
     "test": "node --test",
-    "dev": "nodemon server.js",
-    "start": "node server.js"
+    "dev": "npm run build && nodemon --watch src --watch server.js server.js",
+    "start": "node server.js",
+    "build": "vite build web --outDir ../dist --emptyOutDir"
   },
   "keywords": [],
   "author": "",
@@ -14,13 +15,18 @@
   "type": "module",
   "dependencies": {
     "@electric-sql/pglite": "^0.6.4",
+    "@fontsource-variable/manrope": "^5.3.2",
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
+    "lucide-react": "^1.96.0",
     "pg": "^8.23.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "ws": "^8.23.4"
   },
   "devDependencies": {
-    "nodemon": "^3.1.14"
+    "nodemon": "^3.1.14",
+    "vite": "^8.4.5"
   },
   "engines": {
     "node": ">=22.14"
