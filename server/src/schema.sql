@@ -39,3 +39,13 @@ CREATE TABLE IF NOT EXISTS predictions (
     voided boolean NOT NULL DEFAULT false,
     PRIMARY KEY (match_id, game_id, innings, over_no, user_id)
 );
+
+CREATE TABLE IF NOT EXISTS chat (
+    id serial PRIMARY KEY,
+    match_id text NOT NULL REFERENCES matches(id),
+    user_id integer NOT NULL REFERENCES users(id),
+    body text NOT NULL CHECK (length(body) BETWEEN 1 AND 280),
+    sent_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+CREATE INDEX IF NOT EXISTS chat_recent ON chat(match_id,id);
+CREATE INDEX IF NOT EXISTS chat_limit ON chat(user_id,sent_at);

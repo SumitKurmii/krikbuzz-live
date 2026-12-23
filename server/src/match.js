@@ -19,7 +19,7 @@ export async function page(db, since, through) {
 
 // Acquire the same row lock for both timer and admin writes. Recheck the due
 // time inside the lock so overlapping ticks cannot both generate a delivery.
-export function writeBall(db, { force = false, draw = generateBall } = {}) {
+export function writeBall(db, { force = false, draw = generateBall, annotate } = {}) {
     return db.transaction(async tx => {
         const { state, next_due_ms } = await readMatch(tx, true);
         const now = Date.now();
@@ -28,6 +28,7 @@ export function writeBall(db, { force = false, draw = generateBall } = {}) {
         let ball = draw();
         if (next.freeHit && ball.type === 'WICKET') ball = { type: 'DOT', runs: 0 };
         const event = delivery(next, ball, now);
+        annotate?.(event);
         event.nextPrediction = predictionWindow(event.score);
         await tx.query(
             'INSERT INTO balls(match_id,seq,game_id,innings,over_no,event) VALUES ($1,$2,$3,$4,$5,$6)',
