@@ -1,3 +1,4 @@
+import { mountAuth } from './auth.js';
 import http from 'node:http';
 import express from 'express';
 import { attachHub, history } from './stream.js';
@@ -16,6 +17,7 @@ export function createApp(db) {
         res.json({ matches: [{ id: 'demo', lastSeq: state.seq, ...state }], serverTimeMs: Date.now() });
     });
     app.get('/api/matches/demo/balls', history);
+    mountAuth(app, tick);
     app.get('/ws', (_req, res) => res.sendStatus(426));
     app.use((_req, res) => res.status(404).json({ error: 'Not found' }));
     app.use((err, _req, res, next) => {
