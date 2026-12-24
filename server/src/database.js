@@ -6,7 +6,8 @@ export async function openDatabase(url, directory = join(import.meta.dirname, '.
     let db;
     if (url) {
         const { Pool } = await import('pg');
-        const pool = new Pool({ connectionString: url, max: 8, connectionTimeoutMillis: 5000 });
+        const connection = typeof url === "string" ? {connectionString:url} : url;
+        const pool = new Pool({ ...connection, max: 8, connectionTimeoutMillis: 5000 });
         pool.on('error', err => console.error('Idle database connection', err.message));
         db = {
             query: (sql, args) => pool.query(sql, args),

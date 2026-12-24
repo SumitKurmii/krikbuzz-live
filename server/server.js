@@ -4,7 +4,9 @@ import { openDatabase } from './src/database.js';
 import { createApp } from './src/app.js';
 import { INTERVAL, readMatch } from './src/match.js';
 
-const db = await openDatabase(process.env.DATABASE_URL);
+const db = process.env.RENDER === 'true' && !process.env.DATABASE_URL
+    ? await (await import('./src/preview.js')).previewDatabase()
+    : await openDatabase(process.env.DATABASE_URL);
 const { server, tick, wss } = createApp(db, gemini(process.env.GEMINI_API_KEY, process.env.GEMINI_MODEL));
 const PORT = Number(process.env.PORT || 7001);
 let timer;

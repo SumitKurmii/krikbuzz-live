@@ -72,7 +72,7 @@ AI assisted with implementation, testing and documentation. Start the walkthroug
 
 ## Match centre demo
 
-The free Render preview uses local PGlite when DATABASE_URL is absent. The demo can sleep and lose data after a restart. Use a test account. Configure external PostgreSQL and an always-on host before relying on continuous delivery.
+The free Render preview uses a loopback-only native PostgreSQL cluster when DATABASE_URL is absent to stay within the memory limit. Local development still defaults to PGlite. The demo can sleep and lose data after a restart. Use a test account. Configure external PostgreSQL and an always-on host before relying on continuous delivery.
 
 Open Scorecard for batting, bowling, the partnership, required rate and the over chart. The browser derives these figures from the recent delivery log. The bell enables foreground wicket notifications while the page is connected and the browser permits them. It does not subscribe to background web push.
 
