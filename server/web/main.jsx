@@ -1,0 +1,164 @@
+import {Card,Alerts} from './Card';
+import React,{useEffect,useRef,useState} from 'react';
+import {createRoot} from 'react-dom/client';
+import {Activity,Send,Mic,Trophy,MessagesSquare,Target,Sparkles,LogIn,X,LogOut,Check} from 'lucide-react';
+import './style.css';
+import {useLive,api,base,read,save} from './live';
+import Stadium from './Stadium';
+
+if('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(()=>{});
+
+const label=b=>({WIDE:'Wd',NO_BALL:'Nb',WICKET:'W',DOT:'•'}[b.outcome]??b.runs);
+function Chip({ball}){return <span className={'chip '+ball.outcome} title={ball.outcome}>{label(ball)}</span>}
+function Hero({balls,status}){
+    const last=balls.at(-1), s=last?.score;
+    const over=balls.filter(b=>b.gameId===last.gameId&&b.innings===last.innings&&b.over===last.over);
+    return <section className="hero">
+        <Stadium/>
+        <div className="shade"/>
+        <div className="score">
+            <div className="eyebrow"><span className={status==='Live'?'live':'waiting'}>● {status}</span> T10 &nbsp; / &nbsp; INNINGS {s?.innings??'–'}</div>
+            {s?<><div className="team">{s.team} <span>vs {s.innings===1?'Australia':'India'}</span></div>
+                <div className="figures" aria-live="polite">{s.runs}/{s.wickets} <small>({s.overs} ov)</small></div>
+                <div className="detail">{s.result || (s.inningsEnded?'Innings complete':s.target?
+                    (s.target-s.runs)+' needed from '+(60-s.legalBalls)+' balls':'Run rate  '+s.runRate+'   ·   Extras  '+s.extras)}
+                    {s.freeHit&&!s.inningsEnded?'   ·   Free hit':''}</div></>:<h2>Waiting for the first ball</h2>}
+        </div>
+        <div className="strip"><b>Over {last?.over??'–'}</b>{over.map(b=><Chip key={b.seq} ball={b}/>)}
+            {Array.from({length:6-over.filter(b=>b.legal).length},(_,i)=><span className="blank" key={i}/>)}
+            <strong>{over.reduce((n,b)=>n+b.runs,0)} runs</strong></div>
+    </section>
+}
+
+function Login({close,success}){
+    const dialog=useRef();
+    const [signup,toggle]=useState(false),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+    useEffect(()=>{dialog.current.showModal()},[]);
+    async function submit(e){
+        e.preventDefault();setBusy(true);
+        try{success(await api('/api/auth/'+(signup?'signup':'login'),Object.fromEntries(new FormData(e.target))))}
+        catch(err){setError(err.message)}finally{setBusy(false)}
+    }
+    return <dialog ref={dialog} onCancel={close}>
+        <button className="close" aria-label="Close" onClick={close}><X/></button>
+        <h2>{signup?'Create account':'Sign in'}</h2>
+        <form onSubmit={submit}>
+            {signup&&<label>Name<input name="name" required maxLength="60" autoComplete="name"/></label>}
+            <p>Demo data may reset. Use a test email and a unique demo password.</p><label>Email<input name="email" type="email" required autoComplete="email"/></label>
+            <label>Password<input name="password" type="password" required minLength="8" placeholder="8 or more characters" autoComplete={signup?'new-password':'current-password'}/></label>
+            <p role="alert">{error}</p><button className="action" disabled={busy}>{signup?'Create account':'Sign in'}</button>
+        </form>
+        <button className="link" onClick={()=>{toggle(!signup);setError('')}}>{signup?'Already a fan? Sign in':'New here? Create account'}</button>
+    </dialog>
+}
+
+function Predict({window:pick,login,user,enabled}){
+    const [choice,choose]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
+    const key=user?.id+'-'+JSON.stringify(pick);
+    const submitted=read('pick');
+    const locked=submitted?.key===key?submitted.bucket:null;
+    async function send(){
+        if(!user)return login();
+        setBusy(true);
+        try{
+            await api(base+'predictions',{...pick,bucket:choice});
+            save('pick',{key,bucket:choice});setNotice('Prediction saved');
+        }catch(err){setNotice(err.message)}finally{setBusy(false)}
+    }
+    return <section className="panel predict">
+        <h2><Target/>Predict the over</h2>
+        {pick?<><p>How many runs in over <b>{pick.over}</b> of innings {pick.innings}?</p>
+        <div className="options">{['0-5','6-10','11+'].map(bucket=><button key={bucket} disabled={!!locked||busy}
+            aria-pressed={(locked||choice)===bucket} onClick={()=>choose(bucket)}>{bucket}</button>)}</div>
+        <button className="action" disabled={!!locked||busy||!enabled||(!choice&&!!user)} onClick={send}>
+            {locked?<><Check/>Prediction locked</>:!user?'Sign in to predict':busy?'Saving…':'Lock prediction'}</button>
+        <small role="status">{notice||'Exact +10 pts   ·   Adjacent +3 pts'}</small></>:<p>Predictions reopen with the next innings.</p>}
+    </section>
+}
+
+function Ask(){
+    const [question,set]=useState(''),[reply,answer]=useState(''),[busy,working]=useState(false);
+    const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
+    async function ask(q){
+        if(!q.trim()||busy)return;
+        set(q);working(true);
+        try{answer((await api(base+'ask',{question:q})).answer)}catch(err){answer(err.message)}finally{working(false)}
+    }
+    function speak(){
+        const mic=new Speech();
+        mic.lang='en-IN';
+        mic.onresult=e=>ask(e.results[0][0].transcript);
+        mic.onerror=()=>answer('Voice unavailable. Type your question below.');
+        mic.onstart=()=>answer('Listening…');
+        mic.start();
+    }
+    return <section className="panel ask">
+        <h2><Sparkles/>Ask the match</h2>
+        <div className="suggest">{['Top scorer?','Run rate?','Sixes?'].map(q=><button key={q} onClick={()=>ask(q)}>{q}</button>)}</div>
+        <form className="compose" onSubmit={e=>{e.preventDefault();ask(question)}}>
+            <input aria-label="Match question" value={question} placeholder="Ask about this innings…" onChange={e=>set(e.target.value)} maxLength={240}/>
+            {Speech&&<button type="button" aria-label="Voice question" onClick={speak}><Mic/></button>}
+            <button aria-label="Ask" disabled={busy}><Send/></button>
+        </form>
+        <p role="status">{busy?'Checking the scorecard…':reply}</p>
+    </section>
+}
+
+function Chat({chat,user,login}){
+    const [text,set]=useState(''),[busy,wait]=useState(false),[error,warn]=useState('');
+    async function send(e){
+        e.preventDefault();wait(true);
+        try{await api(base+'chat',{text});set('');warn('')}catch(err){warn(err.message)}finally{wait(false)}
+    }
+    return <div className="chat">
+        {user?<form className="compose" onSubmit={send}>
+            <input aria-label="Message" placeholder="Join the conversation…" required maxLength={280} value={text} onChange={e=>set(e.target.value)}/>
+            <button aria-label="Send message" disabled={busy}><Send/></button>
+        </form>:<button className="link" onClick={login}>Sign in to chat</button>}
+        <p role="alert">{error}</p>
+        {!chat.length&&<p>Start the conversation about this match.</p>}
+        {[...chat].reverse().map(m=><article key={m.id}><b>{m.name}</b> {m.text}</article>)}
+    </div>
+}
+
+function App(){
+    const {balls,chat,board,status,summary}=useLive();
+    const last=balls.at(-1);
+    const [tab,setTab]=useState(0),[user,setUser]=useState(read('session')?.user),[modal,show]=useState(false);
+    const login=()=>show(true);
+    useEffect(()=>{
+        const expire=()=>{setUser(null);login()};
+        window.addEventListener('expired',expire);
+        return ()=>window.removeEventListener('expired',expire);
+    },[]);
+    return <>
+        <header><div className="wrap"><div className="brand"><img src="/ball.svg" alt=""/>Krikbuzz <em>Live</em></div>
+        <Alerts/><button className="auth" onClick={()=>{if(!user)return login();save('session',null);setUser(null)}}>
+            {user?<><LogOut/><span>{user.name} · Sign out</span></>:<><LogIn/>Sign in</>}
+        </button></div></header>
+        <main className="wrap">
+            <div className="heading"><h1>Match centre</h1><span>{status==='Offline'||status==='Reconnecting'?
+                (last?'Saved '+new Date(last.createdAtMs).toLocaleTimeString():'Waiting for network'):
+                'Simulated match · Game '+(last?.gameId??'–')}</span></div>
+            <div className="layout">
+                <Hero balls={balls} status={status}/>
+                <Card balls={balls} summary={summary}/>
+                <aside>
+                    <Predict key={JSON.stringify(last?.nextPrediction)+user?.id} window={last?.nextPrediction} user={user} login={login} enabled={status==='Live'}/>
+                    <Ask/>
+                </aside>
+                <section className="panel feed">
+                    <nav>{[Activity,MessagesSquare,Trophy].map((Icon,i)=><button key={i} aria-pressed={tab===i} onClick={()=>setTab(i)}><Icon/>{['Ball by ball','Fan chat','Leaderboard'][i]}</button>)}</nav>
+                    {tab===0&&(!last?<p>Waiting for updates…</p>:balls.filter(b=>b.gameId===last.gameId).reverse().map(b=>
+                        <article className="delivery" key={b.seq}><b>{b.over-1}.{(b.score.legalBalls-Number(b.legal))%6+1}</b>
+                        <Chip ball={b}/><div>{b.commentary||b.outcome}</div><strong>{b.score.runs}/{b.score.wickets}</strong></article>))}
+                    {tab===1&&<Chat chat={chat} user={user} login={login}/>}
+                    {tab===2&&(!board.length?<p>Rankings appear after the first predicted over ends.</p>:board.map((row,i)=>
+                        <article className="rank" key={row.userId}><b>#{i+1}</b> {row.name} {row.userId===user?.id?'(you)':''}<strong>{row.points} pts</strong></article>))}
+                </section>
+            </div>
+        </main>
+        {modal&&<Login close={()=>show(false)} success={session=>{save('session',session);setUser(session.user);show(false)}}/>}
+    </>
+}
+createRoot(document.getElementById('root')).render(<App/>);
