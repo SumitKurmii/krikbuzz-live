@@ -1,3 +1,4 @@
+import { mountSummary } from './summary.js';
 import { commentary } from './ai.js';
 import { mountSocial } from './social.js';
 import { join } from 'node:path';
@@ -31,6 +32,7 @@ export function createApp(db, ai = null) {
         }
     }
     mountSocial(app,ai,broadcast);
+    const summarize = mountSummary(app,ai,broadcast);
     app.get('/ws', (_req, res) => res.sendStatus(426));
     app.use(express.static(join(import.meta.dirname,'../dist')));
     app.use((_req, res) => res.status(404).json({ error: 'Not found' }));
@@ -44,6 +46,7 @@ export function createApp(db, ai = null) {
         const changed = event?.leaderboardChanged;
         if (changed) delete event.leaderboardChanged;
         if (event) publish(event); // only after COMMIT
+        if (event?.score.inningsEnded) void summarize(event).catch(err=>console.error(err.message));
         if (changed) {
             leaderboard(db).then(rows => broadcast({type:'leaderboard',leaderboard:rows}))
                 .catch(err => console.error(err.message));

@@ -49,3 +49,8 @@ CREATE TABLE IF NOT EXISTS chat (
 );
 CREATE INDEX IF NOT EXISTS chat_recent ON chat(match_id,id);
 CREATE INDEX IF NOT EXISTS chat_limit ON chat(user_id,sent_at);
+
+CREATE TABLE IF NOT EXISTS summaries (
+    seq integer PRIMARY KEY,
+    data jsonb NOT NULL
+);
