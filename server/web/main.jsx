@@ -1,3 +1,4 @@
+import {Card,Alerts} from './Card';
 import React,{useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Activity,Send,Mic,Trophy,MessagesSquare,Target,Sparkles,LogIn,X,LogOut,Check} from 'lucide-react';
@@ -43,7 +44,7 @@ function Login({close,success}){
         <h2>{signup?'Create account':'Sign in'}</h2>
         <form onSubmit={submit}>
             {signup&&<label>Name<input name="name" required maxLength="60" autoComplete="name"/></label>}
-            <label>Email<input name="email" type="email" required autoComplete="email"/></label>
+            <p>Demo data may reset. Use a test email and a unique demo password.</p><label>Email<input name="email" type="email" required autoComplete="email"/></label>
             <label>Password<input name="password" type="password" required minLength="8" placeholder="8 or more characters" autoComplete={signup?'new-password':'current-password'}/></label>
             <p role="alert">{error}</p><button className="action" disabled={busy}>{signup?'Create account':'Sign in'}</button>
         </form>
@@ -121,7 +122,7 @@ function Chat({chat,user,login}){
 }
 
 function App(){
-    const {balls,chat,board,status}=useLive();
+    const {balls,chat,board,status,summary}=useLive();
     const last=balls.at(-1);
     const [tab,setTab]=useState(0),[user,setUser]=useState(read('session')?.user),[modal,show]=useState(false);
     const login=()=>show(true);
@@ -132,7 +133,7 @@ function App(){
     },[]);
     return <>
         <header><div className="wrap"><div className="brand"><img src="/ball.svg" alt=""/>Krikbuzz <em>Live</em></div>
-        <button className="auth" onClick={()=>{if(!user)return login();save('session',null);setUser(null)}}>
+        <Alerts/><button className="auth" onClick={()=>{if(!user)return login();save('session',null);setUser(null)}}>
             {user?<><LogOut/><span>{user.name} · Sign out</span></>:<><LogIn/>Sign in</>}
         </button></div></header>
         <main className="wrap">
@@ -141,6 +142,7 @@ function App(){
                 'Simulated match · Game '+(last?.gameId??'–')}</span></div>
             <div className="layout">
                 <Hero balls={balls} status={status}/>
+                <Card balls={balls} summary={summary}/>
                 <aside>
                     <Predict key={JSON.stringify(last?.nextPrediction)+user?.id} window={last?.nextPrediction} user={user} login={login} enabled={status==='Live'}/>
                     <Ask/>
