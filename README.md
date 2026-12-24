@@ -66,6 +66,14 @@ At 100,000 fans, measure network throughput, socket buffers and event-loop delay
 
 ## Release checklist
 
-Use server as the service root. Install with npm ci --include=dev, run npm run build, then npm start. Use a persistent PostgreSQL database and an always-running Node host with WebSocket upgrades. Verify /api/health and run the 50-client script on the public origin. Test on a real phone, check Gemini availability, and test the simulation overnight before submission.
+Use the repository root on Render. Run npm ci --include=dev && npm run build, then npm start. The root scripts install the nested server dependencies and build the client. Use a persistent PostgreSQL database and an always-running Node host with WebSocket upgrades. Verify /api/health and run the 50-client script on the public origin. Test on a real phone, check Gemini availability, and test the simulation overnight before submission.
 
-AI assisted with implementation, testing and documentation. Start the walkthrough with src/engine/scoring.js, then src/match.js, src/stream.js and web/live.js. Inspect the tests before explaining the failure cases. Public deployment, live model evaluation, Redis, wicket push and innings summaries remain outside this branch.
+AI assisted with implementation, testing and documentation. Start the walkthrough with src/engine/scoring.js, then src/match.js, src/stream.js and web/live.js. Inspect the tests before explaining the failure cases. Live model evaluation, Redis and background web push remain pending.
+
+## Match centre demo
+
+The free Render preview uses local PGlite when DATABASE_URL is absent. The demo can sleep and lose data after a restart. Use a test account. Configure external PostgreSQL and an always-on host before relying on continuous delivery.
+
+Open Scorecard for batting, bowling, the partnership, required rate and the over chart. The browser derives these figures from the recent delivery log. The bell enables foreground wicket notifications while the page is connected and the browser permits them. It does not subscribe to background web push.
+
+After the last ball of an innings, the server ranks precomputed facts asynchronously. Gemini can select three distinct indices. Invalid responses or a missing key select three deterministic highlights. GET /api/matches/demo/summary returns the latest stored recap. Live sockets receive a summary event after persistence.
