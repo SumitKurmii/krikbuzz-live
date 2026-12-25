@@ -86,12 +86,6 @@ export function useLive(){
                     if(msg.type==='leaderboard')return setBoard(msg.leaderboard);
                     if(msg.type!=='ball'||msg.seq<=last)return;
                     if(msg.seq!==last+1)return socket.close();
-                    if(msg.wicket && msg.seq>state.lastSeq && read('alerts') && navigator.serviceWorker?.controller){
-                        navigator.serviceWorker.ready.then(reg=>reg.showNotification('Wicket! '+msg.batter,{
-                            body:msg.score.team+' '+msg.score.runs+'/'+msg.score.wickets+' after '+msg.score.overs+' overs',
-                            icon:'/ball.svg',tag:'wicket-'+msg.seq
-                        })).catch(()=>{});
-                    }
                     last=msg.seq;
                     log=[...log.slice(-149),msg];
                     arm();

@@ -54,3 +54,14 @@ CREATE TABLE IF NOT EXISTS summaries (
     seq integer PRIMARY KEY,
     data jsonb NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS push_identity (
+    id integer PRIMARY KEY CHECK (id=1),
+    credentials jsonb NOT NULL
+);
+CREATE TABLE IF NOT EXISTS wicket_alerts (
+    user_id integer PRIMARY KEY REFERENCES users(id),
+    endpoint text UNIQUE NOT NULL,
+    keys jsonb NOT NULL,
+    expires_at timestamptz NOT NULL
+);

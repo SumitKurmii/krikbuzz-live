@@ -1,30 +1,7 @@
+import React from 'react';
+import {ChevronDown} from 'lucide-react';
 import {names} from './players';
-import React,{useState} from 'react';
 import {scorecard} from './stats';
-import {save,read} from './live';
-import {Bell,BellRing,ChevronDown} from 'lucide-react';
-
-export function Alerts(){
-    const [enabled,set]=useState(()=>read('alerts')===true);
-    const [error,warn]=useState('');
-    async function toggle(){
-        if (!enabled) {
-            try {
-                if (!('Notification' in window) || !navigator.serviceWorker ||
-                    await Notification.requestPermission()!=='granted') throw Error();
-            } catch {return warn('Allow browser notifications to get wicket alerts while this page is open.')}
-        }
-        warn('');
-        save('alerts',!enabled);
-        set(!enabled);
-    }
-    return <div className="alertBox">
-        <button aria-label="Wicket alerts while open" aria-pressed={enabled} title="Wicket alerts while open" onClick={toggle}>
-            {enabled?<BellRing/>:<Bell/>}
-        </button>
-        {error&&<button className="alertNote" onClick={()=>warn('')}>{error}</button>}
-    </div>
-}
 
 export function Card({balls,summary}){
     const last=balls.at(-1);

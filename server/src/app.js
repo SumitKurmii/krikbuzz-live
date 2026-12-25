@@ -1,3 +1,4 @@
+import { mountAlerts } from './alerts.js';
 import { mountSummary } from './summary.js';
 import { commentary } from './ai.js';
 import { mountSocial } from './social.js';
@@ -9,7 +10,7 @@ import express from 'express';
 import { attachHub, history } from './stream.js';
 import { readMatch, writeBall } from './match.js';
 
-export function createApp(db, ai = null) {
+export function createApp(db, ai = null, sendPush) {
     const annotate = commentary(ai);
     const app = express();
     const server = http.createServer(app);
@@ -33,6 +34,7 @@ export function createApp(db, ai = null) {
     }
     mountSocial(app,ai,broadcast);
     const summarize = mountSummary(app,ai,broadcast);
+    const notifyWicket = mountAlerts(app,sendPush);
     app.get('/ws', (_req, res) => res.sendStatus(426));
     app.use(express.static(join(import.meta.dirname,'../dist')));
     app.use((_req, res) => res.status(404).json({ error: 'Not found' }));
@@ -46,6 +48,7 @@ export function createApp(db, ai = null) {
         const changed = event?.leaderboardChanged;
         if (changed) delete event.leaderboardChanged;
         if (event) publish(event); // only after COMMIT
+        if (event?.wicket) void notifyWicket(event).catch(()=>console.warn("Wicket notification unavailable"));
         if (event?.score.inningsEnded) void summarize(event).catch(err=>console.error(err.message));
         if (changed) {
             leaderboard(db).then(rows => broadcast({type:'leaderboard',leaderboard:rows}))

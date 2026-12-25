@@ -24,3 +24,13 @@ self.addEventListener('fetch',event=>{
         }catch{return (await cache.match(event.request))||Response.error()}
     })());
 });
+
+self.addEventListener('push',event=>{
+    const {title,body,seq}=event.data.json();
+    event.waitUntil(self.registration.showNotification(title,{body,icon:'/ball.svg',tag:'wicket-'+seq}));
+});
+self.addEventListener('notificationclick',event=>{
+    event.notification.close();
+    event.waitUntil(self.clients.matchAll({type:'window'}).then(tabs=>
+        tabs.length ? tabs[0].focus() : self.clients.openWindow('/')));
+});

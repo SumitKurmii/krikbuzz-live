@@ -1,6 +1,7 @@
 import {names,hindi} from './players';
 import {chaseChance} from './chase';
-import {Card,Alerts} from './Card';
+import {Alerts} from './Alerts';
+import {Card} from './Card';
 import React,{useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Activity,Send,Mic,Trophy,MessagesSquare,Target,Sparkles,LogIn,X,LogOut,Check,Moon,Sun} from 'lucide-react';
@@ -147,7 +148,7 @@ function App(){
     return <>
         <header><div className="wrap"><div className="brand"><img src="/ball.svg" alt=""/>Krikbuzz <em>Live</em></div>
         <button className="theme" aria-label="Dark mode" aria-pressed={night} onClick={()=>setNight(!night)}>{night?<Sun/>:<Moon/>}</button>
-        <Alerts/><button className="auth" onClick={()=>{if(!user)return login();save('session',null);setUser(null)}}>
+        <Alerts user={user} login={login}/><button className="auth" onClick={()=>{if(!user)return login();save('session',null);setUser(null)}}>
             {user?<><LogOut/><span>{user.name} · Sign out</span></>:<><LogIn/>Sign in</>}
         </button></div></header>
         <main className="wrap">
