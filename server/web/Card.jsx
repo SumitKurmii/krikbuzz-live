@@ -1,3 +1,4 @@
+import {names} from './players';
 import React,{useState} from 'react';
 import {scorecard} from './stats';
 import {save,read} from './live';
@@ -41,14 +42,14 @@ export function Card({balls,summary}){
                 {s.target&&<p>Target {s.target} · Partnership {card.partnership} ({card.partnershipBalls})</p>}
                 <table><thead><tr>{['Batting','R','B','4s','6s','SR'].map(x=><th key={x}>{x}</th>)}</tr></thead>
                 <tbody>{card.bat.map(b=><tr key={b.name}>
-                    <td>{b.name}{b.out?' †':b.name===s.team+' #'+s.striker?' *':''}</td>
+                    <td>{names(b.name)}{b.out?' †':b.name===s.team+' #'+s.striker?' *':''}</td>
                     <td>{b.runs}</td><td>{b.balls}</td><td>{b.fours}</td><td>{b.sixes}</td>
                     <td>{b.balls?(100*b.runs/b.balls).toFixed(1):'–'}</td>
                 </tr>)}</tbody></table>
-                <small>* On strike &nbsp; † Out</small>
+                <small>Fictional players · * On strike &nbsp; † Out</small>
                 <table><thead><tr>{['Bowling','O','R','W','Econ'].map(x=><th key={x}>{x}</th>)}</tr></thead>
                 <tbody>{card.bowl.map(b=><tr key={b.name}>
-                    <td>{b.name}</td><td>{Math.floor(b.balls/6)}.{b.balls%6}</td>
+                    <td>{names(b.name)}</td><td>{Math.floor(b.balls/6)}.{b.balls%6}</td>
                     <td>{b.runs}</td><td>{b.wickets}</td><td>{b.balls?(6*b.runs/b.balls).toFixed(2):'–'}</td>
                 </tr>)}</tbody></table>
                 <b>Runs by over</b>
@@ -61,7 +62,7 @@ export function Card({balls,summary}){
         </details>
         {summary&&<details>
             <summary><b>{summary.team} highlights</b><span>Game {summary.gameId} · Inn. {summary.innings}</span><ChevronDown/></summary>
-            <ol>{summary.highlights.map(line=><li key={line}>{line}</li>)}</ol>
+            <ol>{summary.highlights.map(line=><li key={line}>{names(line)}</li>)}</ol>
         </details>}
     </section>
 }

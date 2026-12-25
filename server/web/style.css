@@ -148,3 +148,38 @@ th:first-child,td:first-child{text-align:left}
 .bars i{display:block;border-radius:4px;margin:3px 0}
 @media(max-width:850px){aside{grid-row:auto}}
 @media(max-width:650px){.inside{padding:0 12px 14px}.card summary{padding:13px}.card summary span,table{font-size:12px}.auth span{max-width:16vw}.alertBox{margin-right:2px}.layout{gap:11px}}
+
+.theme{margin-left:auto}
+.alertBox{margin-left:3px}
+.language{display:flex;align-items:center;gap:4px;padding:10px 16px;border-bottom:1px solid var(--line);font-size:13px}
+.language span{margin-right:auto;font-weight:750}
+.language button{padding:6px 12px}
+.language button[aria-pressed=true]{background:#e1f4e8;color:#07533a}
+.chance{background:#0b4137;color:#d8f5e3;font-size:13px;padding:12px 24px}
+.chance summary{cursor:pointer}
+.chance b{color:#c2fa72;margin-left:6px}
+.chance progress{float:right;width:32%;height:10px;margin-top:4px;accent-color:#c2fa72}
+.chance p{color:#d8f5e3;margin-top:9px}
+.moment{position:absolute;right:8%;top:29%;font-size:clamp(20px,4vw,48px);font-weight:800;letter-spacing:-1px;transform:rotate(-8deg);color:#ceff84;text-shadow:0 2px 9px #001e12;animation:moment 1.8s both;pointer-events:none}
+.moment.WICKET{color:#ffc0b4}
+@keyframes moment{0%,100%{opacity:0;translate:0 12px}20%,76%{opacity:1;translate:0 0}100%{translate:0 -20px}}
+@media(prefers-reduced-motion:reduce){.moment{animation:none;display:none}}
+[data-theme=dark] body{color-scheme:dark;background:#0a1717;color:#ecf7f2;--line:#28433c;--green:#a3eabf}
+[data-theme=dark] :is(header,.panel,dialog,.alertNote){background:#132724}
+[data-theme=dark] :is(p,small,.heading span,.card summary span,.delivery b,.delivery strong,nav button){color:#b4cbc2}
+[data-theme=dark] :is(.auth,.compose,input,.options button,.suggest button){border-color:#3b5851;color:#def3e8;background:#10211f}
+[data-theme=dark] :is(.action,.options button[aria-pressed=true],.language button[aria-pressed=true]){background:#b6ef85;color:#0c3226}
+[data-theme=dark] :is(button:not(.action):hover,.delivery:first-of-type,th,.alertBox button[aria-pressed=true]){background:#1e3c35;color:#d1ffdd}
+[data-theme=dark] nav button[aria-pressed=true]{color:#c8ff9e}
+[data-theme=dark] article{border-color:var(--line)}
+[data-theme=dark] [role=alert]{color:#ffb4a6}
+@media(max-width:650px){
+.theme,.alertBox>button:first-child{padding:7px}
+.moment{right:5%;top:24%;font-size:20px}
+.chance{padding:11px 16px}
+.auth span{max-width:13vw}
+.auth{min-height:36px}
+.feed{order:2}
+.ask{order:1}
+}
+@media(max-width:370px){.brand{font-size:17px}.brand img{margin-right:4px;width:25px}.auth{padding:5px}.auth svg:not(.stadium){width:15px}.theme,.alertBox>button:first-child{padding:6px}.card summary{font-size:12px}}

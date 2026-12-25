@@ -1,7 +1,9 @@
+import {names,hindi} from './players';
+import {chaseChance} from './chase';
 import {Card,Alerts} from './Card';
 import React,{useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {Activity,Send,Mic,Trophy,MessagesSquare,Target,Sparkles,LogIn,X,LogOut,Check} from 'lucide-react';
+import {Activity,Send,Mic,Trophy,MessagesSquare,Target,Sparkles,LogIn,X,LogOut,Check,Moon,Sun} from 'lucide-react';
 import './style.css';
 import {useLive,api,base,read,save} from './live';
 import Stadium from './Stadium';
@@ -12,10 +14,13 @@ const label=b=>({WIDE:'Wd',NO_BALL:'Nb',WICKET:'W',DOT:'•'}[b.outcome]??b.runs
 function Chip({ball}){return <span className={'chip '+ball.outcome} title={ball.outcome}>{label(ball)}</span>}
 function Hero({balls,status}){
     const last=balls.at(-1), s=last?.score;
+    const chance=React.useMemo(()=>chaseChance(s),[s]);
+    const moment={SIX:'SIX',FOUR:'FOUR',WICKET:'WICKET'}[last?.outcome];
     const over=balls.filter(b=>b.gameId===last.gameId&&b.innings===last.innings&&b.over===last.over);
     return <section className="hero">
         <Stadium/>
         <div className="shade"/>
+        {moment&&status==='Live'&&<span aria-hidden="true" key={last.seq} className={'moment '+last.outcome}>{moment}</span>}
         <div className="score">
             <div className="eyebrow"><span className={status==='Live'?'live':'waiting'}>● {status}</span> T10 &nbsp; / &nbsp; INNINGS {s?.innings??'–'}</div>
             {s?<><div className="team">{s.team} <span>vs {s.innings===1?'Australia':'India'}</span></div>
@@ -27,6 +32,11 @@ function Hero({balls,status}){
         <div className="strip"><b>Over {last?.over??'–'}</b>{over.map(b=><Chip key={b.seq} ball={b}/>)}
             {Array.from({length:6-over.filter(b=>b.legal).length},(_,i)=><span className="blank" key={i}/>)}
             <strong>{over.reduce((n,b)=>n+b.runs,0)} runs</strong></div>
+        {chance!==null&&!s.inningsEnded&&<details className="chance">
+            <summary>Chase win estimate <b>{chance===100?'>99':chance===0?'<1':chance}%</b>
+                <progress max="100" value={chance} aria-label="Chase win estimate"/></summary>
+            <p>Estimated from 2,000 simulated finishes with the same target, wickets, balls left and free hit. Ties count as unsuccessful chases.</p>
+        </details>}
     </section>
 }
 
@@ -100,7 +110,7 @@ function Ask(){
             {Speech&&<button type="button" aria-label="Voice question" onClick={speak}><Mic/></button>}
             <button aria-label="Ask" disabled={busy}><Send/></button>
         </form>
-        <p role="status">{busy?'Checking the scorecard…':reply}</p>
+        <p role="status">{busy?'Checking the scorecard…':names(reply)}</p>
     </section>
 }
 
@@ -125,6 +135,9 @@ function App(){
     const {balls,chat,board,status,summary}=useLive();
     const last=balls.at(-1);
     const [tab,setTab]=useState(0),[user,setUser]=useState(read('session')?.user),[modal,show]=useState(false);
+    const [night,setNight]=useState(()=>read('dark')??window.matchMedia('(prefers-color-scheme: dark)').matches);
+    const [hi,setHi]=useState(()=>read('hi')===true);
+    useEffect(()=>{document.documentElement.dataset.theme=night?'dark':'light';save('dark',night)},[night]);
     const login=()=>show(true);
     useEffect(()=>{
         const expire=()=>{setUser(null);login()};
@@ -133,6 +146,7 @@ function App(){
     },[]);
     return <>
         <header><div className="wrap"><div className="brand"><img src="/ball.svg" alt=""/>Krikbuzz <em>Live</em></div>
+        <button className="theme" aria-label="Dark mode" aria-pressed={night} onClick={()=>setNight(!night)}>{night?<Sun/>:<Moon/>}</button>
         <Alerts/><button className="auth" onClick={()=>{if(!user)return login();save('session',null);setUser(null)}}>
             {user?<><LogOut/><span>{user.name} · Sign out</span></>:<><LogIn/>Sign in</>}
         </button></div></header>
@@ -149,9 +163,13 @@ function App(){
                 </aside>
                 <section className="panel feed">
                     <nav>{[Activity,MessagesSquare,Trophy].map((Icon,i)=><button key={i} aria-pressed={tab===i} onClick={()=>setTab(i)}><Icon/>{['Ball by ball','Fan chat','Leaderboard'][i]}</button>)}</nav>
+                    {tab===0&&<div className="language"><span>Commentary</span>
+                        <button aria-pressed={!hi} onClick={()=>{setHi(false);save('hi',false)}}>English</button>
+                        <button lang="hi" aria-pressed={hi} onClick={()=>{setHi(true);save('hi',true)}}>हिन्दी</button>
+                    </div>}
                     {tab===0&&(!last?<p>Waiting for updates…</p>:balls.filter(b=>b.gameId===last.gameId).reverse().map(b=>
                         <article className="delivery" key={b.seq}><b>{b.over-1}.{(b.score.legalBalls-Number(b.legal))%6+1}</b>
-                        <Chip ball={b}/><div>{b.commentary||b.outcome}</div><strong>{b.score.runs}/{b.score.wickets}</strong></article>))}
+                        <Chip ball={b}/><div lang={hi?'hi':'en'}>{hi?hindi(b):names(b.commentary||b.outcome)}</div><strong>{b.score.runs}/{b.score.wickets}</strong></article>))}
                     {tab===1&&<Chat chat={chat} user={user} login={login}/>}
                     {tab===2&&(!board.length?<p>Rankings appear after the first predicted over ends.</p>:board.map((row,i)=>
                         <article className="rank" key={row.userId}><b>#{i+1}</b> {row.name} {row.userId===user?.id?'(you)':''}<strong>{row.points} pts</strong></article>))}

@@ -9,8 +9,8 @@ const outcomes=[
     {type:"WIDE",run:1,weight:3},
     {type:"NO_BALL",run:1,weight:1},
 ];
-export function generateBall(){
-    const random=Math.random()*100;
+export function generateBall(draw=Math.random){
+    const random=draw()*100;
     let cumulative=0;
     for(const outcome of outcomes){
         cumulative+=outcome.weight;
