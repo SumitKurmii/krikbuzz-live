@@ -1,0 +1,25 @@
+name: Match centre checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - name: Verify replay on a temporary local server
+        run: |
+          node server/server.js &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          curl --fail --retry 15 --retry-connrefused --retry-delay 1 http://localhost:7001/api/health
+          node server/scripts/verify-live.mjs http://localhost:7001 4
