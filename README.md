@@ -107,6 +107,8 @@ After the last ball of an innings, the server ranks precomputed facts asynchrono
 
 The public EC2 run on 26 December 2026 IST covered 50 live WebSocket clients and 60 deliveries, sequences 575–634. All 3,000 messages arrived in order. The widest arrival spread was 43 ms and the maximum interval between deliveries was 2,504 ms. The returning socket caught up through sequence 641. The run could not establish absolute sub-second latency because HTTP clock uncertainty was 1,462.5 ms. Arrival spread measures how close the fans were to each other, not the time from production.
 
+A public follow-up sampled up to twelve clock probes before measurement. All 600 messages arrived across 50 sockets for sequences 659–670. Estimated median latency was 114 ms, p95 was 118 ms and maximum was 132 ms with 113 ms clock uncertainty. The upper estimate of 245 ms met the one-second target. Replay caught up through 679.
+
 In a separate local run on the release branch with native PostgreSQL, 50 clients received all 300 expected messages with a maximum estimated delay of 13 ms and 2 ms clock uncertainty. These figures describe the stated samples only.
 
 Tests use disposable databases. The restart test opens the same database three times and verifies accounts, sessions, picks, points, chat and replay. For native PostgreSQL, RESTART_TEST_URL must point at its own empty test database. Push tests exercise payload generation with a fake transport and never contact a real subscriber.
