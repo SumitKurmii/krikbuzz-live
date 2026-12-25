@@ -84,9 +84,13 @@ async function run() {
   await until(() => group.every(f => f.open), 20_000, "opening 50 sockets");
   // Calibrate after the handshake. Exclude connection time and historical replay.
   const probes = [];
-  for (let i = 0; i < 4; i++) probes.push(await head());
+  for (let i = 0; i < 12; i++) {
+    probes.push(await head());
+    if (i>=3 && probes.some(p=>p.rtt<500)) break;
+  }
   const clock = probes.reduce((a,b) => a.rtt < b.rtt ? a : b);
-  first = probes.at(-1).seq + 1;
+  // Start after all probes, including any tick already received during a slow HTTP response.
+  first = Math.max(probes.at(-1).seq,...group.map(f=>f.seq)) + 1;
   last = first + count - 1;
   console.log("All 50 open. Checking live seq", first, "through", last);
   await until(() => group.every(f => f.seq >= last), count * 3000 + 8000, "live fan-out");
