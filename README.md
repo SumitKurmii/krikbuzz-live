@@ -2,6 +2,25 @@
 
 Mobile React match centre for a continuous simulated India vs Australia T10 stream. One HTTP server handles Express and WebSockets.
 
+[Live demo](https://krikbuzz-13-239-96-140.sslip.io/) · [Walkthrough and release notes](WALKTHROUGH.md)
+
+The public EC2 deployment may trail this branch. The games use fictional squads. A ten-over innings ends at 60 legal balls, ten wickets or a successful chase.
+
+## How a delivery reaches a fan
+
+```mermaid
+flowchart TD
+    A[Timer or admin] --> B[Lock match row]
+    B --> C[Apply delivery and settle predictions]
+    C --> D[(Commit score and event)]
+    D --> E[WebSocket hub]
+    D --> F[Highlights and wicket push]
+    E --> G[Connected fans]
+    D --> H[Ordered replay]
+    H --> I[Returning fans]
+    I -->|Caught up| G
+```
+
 ## Run locally
 
 Use Node 24. From the repository root run
@@ -58,8 +77,8 @@ At 100,000 fans, measure network throughput, socket buffers and event-loop delay
 ## Chat, questions and commentary
 
 - POST /api/matches/demo/chat with a bearer token and {"text":"Good over!"}. GET the same URL for the latest 50 messages. The server checks moderation before storing anything. It locks the user row for the final count and insert, then publishes after commit. Abuse returns 422, excess messages return 429 and moderation errors with a configured provider return 503. Incoming raw WebSocket messages cannot bypass the API.
-- POST /api/matches/demo/ask with {"question":"Who is the top scorer?"}. Gemini chooses a supported topic. Only fixed application code and parameterized SQL produce the answer. A sequence cutoff keeps all statistics at one point in time. Batting totals exclude extras. A model can still misunderstand a question, so test unsupported and ambiguous prompts.
-- For Gemini, set GEMINI_API_KEY in the server environment, optionally overriding GEMINI_MODEL. Never put the key in the React app or commit .env. Model calls send only the relevant question, chat text or delivery outcome. Use synthetic test data. Check your project's model access and quotas before public testing.
+- POST /api/matches/demo/ask with {"question":"Who is the top scorer?"}. A local parser handles common buttons. Gemini maps other relevant questions to supported topics. Only fixed application code and parameterized SQL produce the answer. A sequence cutoff keeps all statistics at one point in time. Batting totals exclude extras. A model can still misunderstand a question, so test unsupported and ambiguous prompts.
+- For Gemini, set GEMINI_API_KEY in the server environment, optionally overriding GEMINI_MODEL. Never put the key in the React app or commit .env. Model calls send a question, chat text, delivery outcome or a list of computed innings facts. Use synthetic test data. Check your project's model access and quotas before public testing.
 - A call every 2.5 seconds would consume 34,560 requests a day. The server instead requests reusable lines for each outcome and run combination in the background. The first occurrence and failures use rule-based prose. Later balls combine cached reactions with the actual names and runs. Inspect commentarySource on each ball. This is not a unique model call per ball. Review generated phrases for accuracy before submission.
 - Without a key the local demo uses a keyword filter, a narrow question parser and factual delivery templates. These fallbacks do not verify live Gemini behavior. The automated provider test mocks HTTP. For live testing try friendly chat, an indirect insult, a top scorer question and repeated ball outcomes. Verify HTTP status codes and the source field.
 - The offline scorecard keeps up to 150 deliveries on the device. The service worker caches public assets only. Load once online via HTTPS or localhost, wait for a score, switch offline and reload. Recent data displays with an offline indicator until the socket catches up. Voice questions use browser speech recognition where available and require microphone permission.
@@ -68,12 +87,26 @@ At 100,000 fans, measure network throughput, socket buffers and event-loop delay
 
 Use the repository root on Render. Run npm ci --include=dev && npm run build, then npm start. The root scripts install the nested server dependencies and build the client. Use a persistent PostgreSQL database and an always-running Node host with WebSocket upgrades. Verify /api/health and run the 50-client script on the public origin. Test on a real phone, check Gemini availability, and test the simulation overnight before submission.
 
-AI assisted with implementation, testing and documentation. Start the walkthrough with src/engine/scoring.js, then src/match.js, src/stream.js and web/live.js. Inspect the tests before explaining the failure cases. Live model evaluation, Redis and background web push remain pending.
+AI assisted with implementation, testing and documentation. Start the walkthrough with src/engine/scoring.js, then src/match.js, src/stream.js and web/live.js. Inspect the tests before explaining the failure cases. Redis fan-out is a future scaling option.
 
 ## Match centre demo
 
 The free Render preview uses a loopback-only native PostgreSQL cluster when DATABASE_URL is absent to stay within the memory limit. Local development still defaults to PGlite. The demo can sleep and lose data after a restart. Use a test account. Configure external PostgreSQL and an always-on host before relying on continuous delivery.
 
-Open Scorecard for batting, bowling, the partnership, required rate and the over chart. The browser derives these figures from the recent delivery log. The bell enables foreground wicket notifications while the page is connected and the browser permits them. It does not subscribe to background web push.
+Open Scorecard for batting, bowling, the partnership, required rate and the over chart. The browser derives these figures from the recent delivery log. Sign in and use the bell to opt in to ten minutes of wicket alerts. The browser must support Web Push over HTTPS. One active subscription is stored per fan. The server generates a VAPID key pair on first use and stores it in PostgreSQL. No extra key file is needed. Expired subscriptions are cleared on the next wicket. Alerts are best effort.
 
 After the last ball of an innings, the server ranks precomputed facts asynchronously. Gemini can select three distinct indices. Invalid responses or a missing key select three deterministic highlights. GET /api/matches/demo/summary returns the latest stored recap. Live sockets receive a summary event after persistence.
+
+## Match tools
+
+- The chase estimate simulates 2,000 finishes using the same outcome weights, target, free hit, wickets and legal balls. A fixed seed gives devices the same estimate. A tie counts as an unsuccessful chase. This is an estimate for the simulator only.
+- English commentary uses generated reactions with rule-based fallbacks. Hindi uses outcome templates. The UI resolves stable player IDs to fictional names, including in answers and highlights.
+- Night mode and language preference persist locally. Boundary and wicket animations respect reduced-motion settings.
+
+## Verification
+
+The public EC2 run on 26 December 2026 IST covered 50 live WebSocket clients and 60 deliveries, sequences 575–634. All 3,000 messages arrived in order. The widest arrival spread was 43 ms and the maximum interval between deliveries was 2,504 ms. The returning socket caught up through sequence 641. The run could not establish absolute sub-second latency because HTTP clock uncertainty was 1,462.5 ms. Arrival spread measures how close the fans were to each other, not the time from production.
+
+In a separate local run on the release branch with native PostgreSQL, 50 clients received all 300 expected messages with a maximum estimated delay of 13 ms and 2 ms clock uncertainty. These figures describe the stated samples only.
+
+Tests use disposable databases. The restart test opens the same database three times and verifies accounts, sessions, picks, points, chat and replay. For native PostgreSQL, RESTART_TEST_URL must point at its own empty test database. Push tests exercise payload generation with a fake transport and never contact a real subscriber.
