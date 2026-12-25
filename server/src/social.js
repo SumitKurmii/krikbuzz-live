@@ -1,7 +1,7 @@
 import { requireUser } from './auth.js';
 import { answer } from './ai.js';
 
-const abuse = /\b(?:fuck\w*|sh[i1]t|b[i1]tch\w*|idiots?|stupid|assholes?|bastards?|morons?|losers?|kill yourself|kill you|kys|chutiya\w*|madarchod|bhenchod|behenchod|mc|bc)\b|चूतिया|मादरचोद|बहनचोद/i;
+const abuse = /\b(?:fuck\w*|sh[i1]t|b[i1]tch\w*|idiots?|stupid|assholes?|bastards?|morons?|losers?|kill yourself|kill you|kys|chu+t[i1]y[a@]\w*|madarchod|bhenchod|behenchod|bhosdike|gandu|mc|bc)\b|च[ुू]तिया|मादरचोद|बहनचोद|गांडू/i;
 const path = '/api/matches/demo/';
 
 export function mountSocial(app,ai,broadcast) {

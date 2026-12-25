@@ -65,7 +65,7 @@ function Login({close,success}){
 
 function Predict({window:pick,login,user,enabled}){
     const [choice,choose]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
-    const key=user?.id+'-'+JSON.stringify(pick);
+    const key=[user?.id,pick?.gameId,pick?.innings,pick?.over].join('-');
     const submitted=read('pick');
     const locked=submitted?.key===key?submitted.bucket:null;
     async function send(){
@@ -159,7 +159,7 @@ function App(){
                 <Hero balls={balls} status={status}/>
                 <Card balls={balls} summary={summary}/>
                 <aside>
-                    <Predict key={JSON.stringify(last?.nextPrediction)+user?.id} window={last?.nextPrediction} user={user} login={login} enabled={status==='Live'}/>
+                    <Predict key={[last?.nextPrediction?.gameId,last?.nextPrediction?.innings,last?.nextPrediction?.over,user?.id].join('-')} window={last?.nextPrediction} user={user} login={login} enabled={status==='Live'}/>
                     <Ask/>
                 </aside>
                 <section className="panel feed">

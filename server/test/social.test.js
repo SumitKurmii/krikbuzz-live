@@ -32,7 +32,7 @@ test('chat stream, atomic limits, grounded answers and delayed commentary',{time
     token=(await (await post('/api/auth/signup',{name:'A',email:'a@test.in',password:'abcdefgh'})).json()).token;
     const ws = new WebSocket(origin.replace('http','ws')+'/ws?matchId=demo&since=0');
     await once(ws,'open');
-    for (const [text,status] of [['blocked',422],['you idiot',422],['offline',503]])
+    for (const [text,status] of [['blocked',422],['you idiot',422],['तू चूतिया है',422],['tu chutiya hai',422],['offline',503]])
         assert.equal((await send(text)).status,status);
     const next = once(ws,'message');
     const sent = await (await send('great shot')).json();

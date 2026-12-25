@@ -33,7 +33,7 @@ export function Card({balls,summary}){
                 <div className="bars">{card.overs.map(o=><div key={o.over} aria-label={'Over '+o.over+', '+o.runs+' runs, '+o.wickets+' wickets'}>
                     {o.runs}<i style={{height:3+50*o.runs/max,background:o.wickets?'#bc6046':'#118662'}}/>{o.over}
                 </div>)}</div>
-                <small>Orange marks a wicket · Last {Math.min(5,card.overs.length)} overs including current</small>
+                <small>Orange marks a wicket · {card.overs.length===1?'Current over':'Last '+Math.min(5,card.overs.length)+' overs including current'}</small>
                 <p>{card.overs.slice(-5).map(o=>o.runs+'/'+o.wickets).join('  ·  ')}</p>
             </div>
         </details>
