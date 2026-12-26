@@ -37,6 +37,7 @@ export async function openDatabase(url, directory = join(import.meta.dirname, '.
         else await db.exec(sql);
         await db.query('INSERT INTO matches(id,state) VALUES ($1,$2) ON CONFLICT DO NOTHING',
             ['demo', JSON.stringify(newMatch())]);
+        await db.query('INSERT INTO matches(id,state) VALUES ($1,$2) ON CONFLICT DO NOTHING',['odi-demo',JSON.stringify({matchId:'odi-demo',simulation:true})]);
         return db;
     } catch (err) {
         await db.close();

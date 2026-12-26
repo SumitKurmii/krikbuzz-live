@@ -3,10 +3,11 @@ import { createMatchAnswer } from './matchAnswers.js';
 import {clientKey,makeLimiter} from './rateLimit.js';
 
 const abuse = /\b(?:fuck\w*|sh[i1]t|b[i1]tch\w*|idiots?|stupid|assholes?|bastards?|morons?|losers?|kill yourself|kill you|kys|chu+t[i1]y[a@]\w*|madarchod|bhenchod|behenchod|bhosdike|gandu|mc|bc)\b|च[ुू]तिया|मादरचोद|बहनचोद|गांडू/i;
-const path = '/api/matches/demo/';
+const path = '/api/matches/:matchId/';
+const valid=req=>['demo','odi-demo'].includes(req.params.matchId);
 // These immutable exact strings are the only fallback when moderation is
 // unavailable. Never allow arbitrary text merely because an AI call failed.
-const safeCheers=new Set(['Hello','Hi','Great shot!','Well played!','Good game!','What a catch!','Come on India!','Come on Australia!']);
+const safeCheers=new Set(['Hello','Hi','Great shot!','Well played!','Good game!','What a catch!','Come on India!','Come on Australia!','Come on Sri Lanka!']);
 
 export function mountSocial(app,ai,broadcast) {
     const db = app.locals.db;
@@ -16,6 +17,7 @@ export function mountSocial(app,ai,broadcast) {
     const chatIpLimit=makeLimiter({perKey:40,global:300});
     let activeQuestions=0;
     app.post(path+'ask',async (req,res) => {
+        if(!valid(req))return res.sendStatus(404);
         if(!askLimit(clientKey(req)))return res.status(429).set('Retry-After','60').json({error:'Too many questions. Try again shortly.'});
         const question = req.body?.question;
         if (typeof question!=='string' || !question.trim() || question.length>240)
@@ -25,16 +27,18 @@ export function mountSocial(app,ai,broadcast) {
             return res.status(400).json({error:'Invalid match.'});
         if(activeQuestions>=12)return res.status(503).set('Retry-After','2').json({error:'Questions are busy. Try again shortly.'});
         activeQuestions++;
-        try {res.json({answer:await answer(question.trim(),gameId)});}
+        try {res.json({answer:await answer(question.trim(),gameId,req.params.matchId)});}
         finally {activeQuestions--;}
     });
-    app.get(path+'chat', async (_req,res) => {
+    app.get(path+'chat', async (req,res) => {
+        if(!valid(req))return res.sendStatus(404);
         const {rows} = await db.query(`SELECT c.id,u.name,c.body AS text,c.sent_at AS "sentAt"
-            FROM chat c JOIN users u ON c.user_id=u.id WHERE match_id='demo'
-            ORDER BY c.id DESC LIMIT 50`);
+            FROM chat c JOIN users u ON c.user_id=u.id WHERE match_id=$1
+            ORDER BY c.id DESC LIMIT 50`,[req.params.matchId]);
         res.json({messages:rows.reverse()});
     });
     app.post(path+'chat',requireUser,async (req,res) => {
+        if(!valid(req))return res.sendStatus(404);
         const text = typeof req.body?.text==='string' ? req.body.text.normalize('NFKC').trim() : '';
         if (!text || text.length>280) return res.status(400).json({error:'Enter 1–280 characters.'});
         const id = req.user.id;
@@ -64,11 +68,11 @@ export function mountSocial(app,ai,broadcast) {
             const user = await tx.query('SELECT name FROM users WHERE id=$1 FOR UPDATE',[id]);
             if (await recent(tx)>=5) return null;
             const {rows} = await tx.query(`INSERT INTO chat(match_id,user_id,body)
-                VALUES ('demo',$1,$2) RETURNING id,body AS text,sent_at AS "sentAt"`,[id,text]);
+                VALUES ($1,$2,$3) RETURNING id,body AS text,sent_at AS "sentAt"`,[req.params.matchId,id,text]);
             return {...rows[0],name:user.rows[0].name};
         });
         if (!message) return limited();
-        broadcast({type:'chat',message});
+        if(req.params.matchId==='demo')broadcast({type:'chat',message});
         res.json(message);
     });
 }

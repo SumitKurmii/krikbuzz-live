@@ -1,4 +1,4 @@
-import {generateBall} from '../src/engine/simulator.js';
+import {generateBall,generateOdiBall} from '../src/engine/simulator.js';
 import {LIMIT} from '../src/engine/scoring.js';
 
 // Deterministic samples keep the estimate identical on every fan's device.
@@ -10,8 +10,8 @@ export function chaseChance(s, trials=2000) {
     const draw=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
     for(let i=0;i<trials;i++){
         let {runs,wickets,legalBalls,freeHit}=s;
-        while(runs<s.target && wickets<10 && legalBalls<LIMIT){
-            const b=generateBall(draw);
+        while(runs<s.target && wickets<10 && legalBalls<(s.ballLimit??LIMIT)){
+            const b=(s.ballLimit===300?generateOdiBall:generateBall)(draw);
             runs+=b.runs;
             if(b.type==='WIDE')continue;
             if(b.type==='NO_BALL'){freeHit=true;continue}

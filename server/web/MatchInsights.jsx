@@ -5,13 +5,13 @@ import {renderCall} from '../shared/studio';
 
 const seriesColors=['#168b6e','#d08136'];
 const overLabel=n=>Number.isInteger(n)?String(n):Math.floor(n)+'.'+Math.round((n%1)*6);
-function Graph({series,maxY,yLabel,title}){
+function Graph({series,maxY,yLabel,title,maxOvers=10}){
     const w=400,h=188,left=38,right=12,top=12,bottom=35;
-    const x=v=>left+v/10*(w-left-right);
+    const x=v=>left+v/maxOvers*(w-left-right);
     const y=v=>h-bottom-v/maxY*(h-bottom-top);
     return <svg className="insight-graph" viewBox={'0 0 '+w+' '+h} role="img" aria-label={title}>
         {[0,.25,.5,.75,1].map(f=><g key={f}><line x1={left} y1={y(f*maxY)} x2={w-right} y2={y(f*maxY)} stroke="currentColor" strokeOpacity=".14"/><text x={left-5} y={y(f*maxY)+4} textAnchor="end">{Math.round(f*maxY)}{yLabel==='%'?'%':''}</text></g>)}
-        {[0,2,4,6,8,10].map(v=><text key={v} x={x(v)} y={h-bottom+19} textAnchor="middle">{v}</text>)}
+        {[0,1,2,3,4,5].map(i=>i*maxOvers/5).map(v=><text key={v} x={x(v)} y={h-bottom+19} textAnchor="middle">{v}</text>)}
         <text x={w/2} y={h-1} textAnchor="middle">Legal overs</text>
         {series.map(({points,color,label,dash})=><g key={label}>
             {points.length>1&&<polyline fill="none" stroke={color} strokeWidth="2.5" strokeDasharray={dash?'6 4':undefined} strokeLinejoin="round" strokeLinecap="round" points={points.map(p=>x(p.x)+','+y(p.y)).join(' ')}/>}
@@ -24,8 +24,8 @@ function Worm({balls}){
     const series=progress.filter(p=>p.score).map(p=>({label:p.team,points:p.points,color:seriesColors[p.innings-1],dash:p.innings===2}));
     const max=Math.max(20,Math.ceil(Math.max(0,...progress.map(p=>p.score?.runs??0))/20)*20);
     return <section className="insight-box"><h3>Innings comparison</h3><p>Accumulated runs by legal over. Extras add runs without moving the over.</p>
-        <Graph series={series} maxY={max} title="Cumulative scores for both innings" yLabel="runs"/>
-        <div className="insight-legend">{progress.map(p=><span key={p.innings}><i style={{background:seriesColors[p.innings-1]}}/>{p.team||(p.innings===1?'India':'Australia')} <b>{p.score?p.score.runs+'/'+p.score.wickets:'Yet to bat'}</b></span>)}</div>
+        <Graph series={series} maxY={max} title="Cumulative scores for both innings" yLabel="runs" maxOvers={(balls.at(-1)?.score.ballLimit??60)/6}/>
+        <div className="insight-legend">{progress.map(p=><span key={p.innings}><i style={{background:seriesColors[p.innings-1]}}/>{p.team||(balls.at(-1)?.matchId==='odi-demo'?(p.innings===1?'Sri Lanka':'India'):(p.innings===1?'India':'Australia'))} <b>{p.score?p.score.runs+'/'+p.score.wickets:'Yet to bat'}</b></span>)}</div>
         <details><summary>Read scores by over</summary>{progress.map(p=>p.score&&<div key={p.innings}><b>{p.team}</b><ul>{p.points.filter((point,i)=>i===p.points.length-1||(Number.isInteger(point.x)&&p.points[i+1]?.x!==point.x)).map((point,i)=><li key={i}>{overLabel(point.x)} ov: {point.y} runs</li>)}</ul></div>)}</details>
     </section>
 }
@@ -35,7 +35,7 @@ function Chance({balls}){
     const points=useMemo(()=>{
         const active=new Map();
         const result=samples.map(b=>{
-            const key=[b.seq,b.score.target,b.score.runs,b.score.wickets,b.score.legalBalls,b.score.freeHit,b.score.inningsEnded].join(':');
+            const key=[b.gameId,b.seq,b.score.target,b.score.runs,b.score.wickets,b.score.legalBalls,b.score.freeHit,b.score.inningsEnded].join(':');
             const previous=cache.current.get(key);
             const value=previous??estimatedChance(b);
             active.set(key,value);
@@ -45,11 +45,11 @@ function Chance({balls}){
         return result;
     },[samples]);
     const latest=points.at(-1);
-    return <section className="insight-box"><h3>Win probability</h3><p>Australia's simulated chance of successfully chasing the target; ties count as unsuccessful chases.</p>
+    return <section className="insight-box"><h3>Win probability</h3><p>{balls.at(-1)?.matchId==='odi-demo'?'India':'Australia'}’s simulated chance of successfully chasing the target; ties count as unsuccessful chases.</p>
         {!latest?<div className="insight-empty">Available when the second innings starts.</div>:<>
             <div className="chance-number">{latest.y}% <small>at {overLabel(latest.x)} overs</small></div>
-            <Graph series={[{label:'Chase success',points,color:seriesColors[0]}]} maxY={100} title="Estimated chance of successful chase through completed overs and latest delivery" yLabel="%"/>
-            <small>2,000 deterministic simulated finishes per point, rather than a live betting price. Sampled at completed overs and the latest delivery.</small>
+            <Graph series={[{label:'Chase success',points,color:seriesColors[0]}]} maxY={100} title="Estimated chance of successful chase through completed overs and latest delivery" yLabel="%" maxOvers={(balls.at(-1)?.score.ballLimit??60)/6}/>
+            <small>2,000 deterministic simulated finishes per point, rather than a live betting price. Sampled at {balls.at(-1)?.score.ballLimit===300?'five-over intervals':'completed overs'} and the latest delivery.</small>
             <details><summary>Read probability data</summary><ul>{points.map(p=><li key={p.seq}>{overLabel(p.x)} ov: {p.y}%</li>)}</ul></details>
         </>}
     </section>

@@ -3,7 +3,7 @@
 // across process restarts. Bounded one-game cache; no database or Gemini requests.
 const EPOCH=Date.UTC(2026,11,26,12), INTERVAL=2500, SLOT=740, LIMIT=300, BREAK=3;
 const TEAMS=['Sri Lanka','India'];
-const weights=[['DOT',0,36],['RUN',1,36],['RUN',2,11],['RUN',3,1],['FOUR',4,10],['SIX',6,2],['WICKET',0,2],['WIDE',1,1.5],['NO_BALL',1,.5]];
+import {generateOdiBall} from './engine/simulator.js';
 function rng(seed){let n=seed>>>0;return ()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;}}
 function blank(gameId,innings=1,target=null,seq=0){
     return {matchId:'odi-demo',roster:'odi-2011',ballLimit:LIMIT,gameId,innings,team:TEAMS[innings-1],target,seq,runs:0,wickets:0,legalBalls:0,extras:0,overs:'0.0',runRate:'0.00',striker:1,partner:2,freeHit:false,inningsEnded:false,result:null};
@@ -15,8 +15,7 @@ export function odiGame(gameId){
     let s=blank(gameId);
     while(events.length<SLOT-1){
         if(s.inningsEnded){if(s.innings===2)break;s=blank(gameId,2,s.runs+1,s.seq);}
-        let x=rand()*100, type='DOT', runs=0;
-        for(const [t,r,w] of weights){x-=w;if(x<0){type=t;runs=r;break;}}
+        let {type,runs}=generateOdiBall(rand);
         // Bound extra deliveries, even in pathological random streams.
         if(events.length>=SLOT-140 || (s.freeHit&&type==='WICKET')){type='DOT';runs=0;}
         const legal=!['WIDE','NO_BALL'].includes(type),wicket=type==='WICKET',over=Math.floor(s.legalBalls/6)+1;
@@ -53,6 +52,9 @@ export function odiSnapshot(now=Date.now()){
 export function mountOdi(app){
     app.get('/api/matches/odi-demo/balls',(req,res)=>{
         const snapshot=odiSnapshot();
+        const last=snapshot.balls.at(-1),s=last.score;
+        const over=s.inningsEnded?1:last.over+1;
+        snapshot.nextPrediction=s.result||over>50?null:{gameId:s.gameId,innings:s.inningsEnded?2:s.innings,over};
         const since=Number(req.query.since), game=Number(req.query.gameId);
         if(Number.isSafeInteger(since)&&since>=0&&game===snapshot.gameId&&since<=snapshot.balls.at(-1).seq)
             snapshot.balls=snapshot.balls.filter(b=>b.seq>since);

@@ -25,7 +25,7 @@ export function writeBall(db, { force = false, draw = generateBall, annotate } =
         const now = Date.now();
         if (!force && Number(next_due_ms) > now) return null;
         const next = beforeNextBall(state);
-        if (!state.seq || (state.inningsEnded && state.innings===2)) next.roster='t10-2025';
+        if (!state.seq || (state.inningsEnded && state.innings===2)) {next.roster='t10-2025';next.bowlerPoolVersion=2;}
         let ball = draw();
         if (next.freeHit && ball.type === 'WICKET') ball = { type: 'DOT', runs: 0 };
         const event = delivery(next, ball, now);

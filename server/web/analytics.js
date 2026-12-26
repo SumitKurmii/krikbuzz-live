@@ -14,7 +14,7 @@ export function chanceSamples(balls) {
     const chase=balls.filter(b=>b.innings===2&&b.score.target);
     const overEnds=new Map();
     for(const b of chase){
-        if(b.legal && b.score.legalBalls%6===0)overEnds.set(b.score.legalBalls/6,b);
+        if(b.legal && b.score.legalBalls%(b.score.ballLimit===300?30:6)===0)overEnds.set(b.score.legalBalls/6,b);
     }
     const last=chase.at(-1);
     const values=[...overEnds.values()];

@@ -22,3 +22,11 @@ export function generateBall(draw=Math.random){
         }
     }
 }
+const odiWeights=[['DOT',0,36],['RUN',1,36],['RUN',2,11],['RUN',3,1],['FOUR',4,10],['SIX',6,2],['WICKET',0,2],['WIDE',1,1.5],['NO_BALL',1,.5]];
+export function generateOdiBall(draw=Math.random){
+    let x=draw()*100;
+    for(const [type,runs,w] of odiWeights){
+        x-=w;if(x<0)return {type,runs};
+    }
+    return {type:'DOT',runs:0};
+}

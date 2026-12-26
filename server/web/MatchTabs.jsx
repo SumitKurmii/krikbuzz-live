@@ -42,19 +42,21 @@ export function useMatchView(balls,snapshotVersion=0){
         historyError:matching?history.error:'',retryHistory:()=>setRetry(n=>n+1),isLive};
 }
 
-export function MatchTabs({games,selectedGame,selectGame}){
+export function MatchTabs({games,selectedGame,selectGame,match,setMatch,liveScore,odiScore}){
     const archive=games.filter(game=>game.archived);
-    // Keep a selected old match represented if it moves off recent list.
     const choices=selectedGame!==null&&!archive.some(game=>game.gameId===selectedGame)?
         [...archive,{gameId:selectedGame,score:null}]:archive;
-    return <nav className="match-tabs" aria-label="Simulated matches">
-        <button type="button" aria-pressed={selectedGame===null} className={'match-tab '+(selectedGame===null?'match-tab-active':'')}
-            onClick={()=>selectGame(null)}>
-            <b>● Live match</b><small>India vs Australia · T10</small>
-        </button>
-        {choices.map(({gameId,score})=><button type="button" key={gameId} aria-pressed={selectedGame===gameId}
-            className={'match-tab '+(selectedGame===gameId?'match-tab-active':'')} onClick={()=>selectGame(gameId)}>
-            <b>Match {gameId} · Completed</b><small>{score?.result||'India vs Australia · T10'}</small>
+    const activate=id=>{setMatch(id);selectGame(null)};
+    const brief=s=>s?.team?s.team+' '+s.runs+'/'+s.wickets+' ('+s.overs+' ov)':'Simulation';
+    return <nav className="match-tabs unified-matches" aria-label="Choose a live match or a completed T10 match">
+        <button type="button" aria-pressed={match==='demo'&&selectedGame===null} className="match-tab"
+            onClick={()=>activate('demo')}><b>IND vs AUS · T10</b><small>{brief(liveScore)}</small></button>
+        <button type="button" aria-pressed={match==='odi-demo'} className="match-tab"
+            onClick={()=>activate('odi-demo')}><b>IND vs SL · ODI</b><small>{brief(odiScore)}</small></button>
+        {choices.map(({gameId,score})=><button type="button" key={gameId} className="match-tab"
+            aria-pressed={match==='demo'&&selectedGame===gameId} onClick={()=>{setMatch('demo');selectGame(gameId)}}>
+            <b>T10 #{gameId} · Completed</b><small>{score?.result||'Completed game'}</small>
         </button>)}
+
     </nav>
 }

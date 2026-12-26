@@ -1,3 +1,4 @@
+import {odiSnapshot} from './odi.js';
 import {names} from '../web/players.js';
 
 // Only verified match data is emitted. AI may select fact IDs, never supply figures/text.
@@ -39,7 +40,7 @@ function factsFor(state,events){
         add(id('boundaries'),s.team+' total boundaries',prefix+tally(b=>b.outcome==='FOUR'||b.outcome==='SIX')+' boundaries.');
         add(id('dots'),s.team+' dot balls',prefix+tally(b=>b.outcome==='DOT')+' dot balls.');
         add(id('extras'),s.team+' extras',prefix+s.extras+' extras ('+tally(b=>b.outcome==='WIDE')+' wides, '+tally(b=>b.outcome==='NO_BALL')+' no-balls).');
-        add(id('balls_left'),s.team+' balls remaining',prefix+(s.inningsEnded?0:Math.max(0,60-s.legalBalls))+' balls remaining.');
+        add(id('balls_left'),s.team+' balls remaining',prefix+(s.inningsEnded?0:Math.max(0,(s.ballLimit??60)-s.legalBalls))+' balls remaining.');
         const high=Math.max(0,...Array.from(stats.values(),p=>p.runs));
         const leaders=[...stats.entries()].filter(([,p])=>p.runs===high).map(([b])=>b);
         add(id('top'),s.team+' top run scorer',high?leaders.join(' and ')+(leaders.length===1?' leads with ':' are tied on ')+high+' runs.':prefix+'No batter has scored yet.');
@@ -64,14 +65,16 @@ function factsFor(state,events){
     }
     add('target','chase target',state.target?'Target '+state.target+'.':'No chase target yet.');
     add('need','runs needed to win',state.result??(state.target?Math.max(0,state.target-state.runs)+' runs needed.':'No chase target yet.'));
-    add('required_rate','required run rate',state.result??(state.target?(!state.inningsEnded&&state.legalBalls<60?((state.target-state.runs)*6/(60-state.legalBalls)).toFixed(2)+' runs per over required.':'Chase complete.'):'No chase target yet.'));
+    add('required_rate','required run rate',state.result??(state.target?(!state.inningsEnded&&state.legalBalls<(state.ballLimit??60)?((state.target-state.runs)*6/((state.ballLimit??60)-state.legalBalls)).toFixed(2)+' runs per over required.':'Chase complete.'):'No chase target yet.'));
     add('result','match result',state.result??'The match is still in progress.');
     return facts;
 }
 function deterministic(q,s,facts){
-    const inn=/\b(?:first|1st|innings 1|india)\b/.test(q)?1:/\b(?:second|2nd|innings 2|australia)\b/.test(q)?2:s.innings;
+    const first=s.matchId==='odi-demo'?/\bSri Lanka\b/i:/\bindia\b/;
+    const second=s.matchId==='odi-demo'?/\bindia\b/:/\baustralia\b/;
+    const inn=/\b(?:first|1st|innings 1)\b/.test(q)||first.test(q)?1:/\b(?:second|2nd|innings 2)\b/.test(q)||second.test(q)?2:s.innings;
     const isBoth=/\b(?:both|each)\b/.test(q);
-    const strip=q.replace(/\b(?:first|second|1st|2nd|innings 1|innings 2|india|australia|both|each|innings|in|of|for|the)\b/g,' ').replace(/\s+/g,' ').trim();
+    const strip=q.replace(/\b(?:first|second|1st|2nd|innings 1|innings 2|india|australia|sri lanka|both|each|innings|in|of|for|the)\b/g,' ').replace(/\s+/g,' ').trim();
     const rules=[
         ['top',/^(?:(?:who is|who has|show me) )?(?:top scorer|leading batter|highest scorer|most runs|highest run scorer)$/],
         ['score',/^(?:(?:what is|what's|show me) )?(?:current |live )?score(?:card)?(?: now)?$/],
@@ -109,11 +112,16 @@ export function createMatchAnswer(db,ai){
     const cache=new Map();
     const calls=[];
     let active=0;
-    return async function answer(question,gameId){
+    return async function answer(question,gameId,matchId='demo'){
         const q=normalized(question);
         if(blocked.test(q)||!cricket.test(q))return refusal;
+        let s,events;
+        if(matchId==='odi-demo'){
+            const snapshot=odiSnapshot();if(gameId!==undefined&&gameId!==snapshot.gameId)return 'That match is unavailable.';
+            events=snapshot.balls;s=events.at(-1)?.score;
+        }else{
         const {rows}=await db.query("SELECT state FROM matches WHERE id='demo'");
-        let s=rows[0]?.state;
+        s=rows[0]?.state;
         if(!s)return 'No match data available.';
         if(gameId!==undefined&&gameId!==s.gameId){
             const historical=await db.query("SELECT event FROM balls WHERE match_id='demo' AND game_id=$1 ORDER BY seq DESC LIMIT 1",[gameId]);
@@ -121,12 +129,14 @@ export function createMatchAnswer(db,ai){
             if(!s)return 'That match is unavailable.';
         }
         if(!s.seq)return 'Waiting for the first delivery.';
-        const events=await db.query("SELECT event FROM balls WHERE match_id='demo' AND game_id=$1 AND seq<=$2 ORDER BY seq",[s.gameId,s.seq]);
-        const facts=factsFor(s,events.rows.map(r=>r.event));
+        events=(await db.query("SELECT event FROM balls WHERE match_id='demo' AND game_id=$1 AND seq<=$2 ORDER BY seq",[s.gameId,s.seq])).rows.map(r=>r.event);
+        }
+        if(!s)return 'Waiting for first delivery.';
+        const facts=factsFor(s,events);
         const direct=deterministic(q,s,facts);
         if(direct!==null)return s.roster?names(direct,s.roster):direct;
         if(!ai)return refusal+' Try a score, player name, over, or one of the suggested questions.';
-        const key=s.gameId+':'+s.seq+':'+q;
+        const key=matchId+':'+s.gameId+':'+s.seq+':'+q;
         if(cache.has(key))return cache.get(key);
         const now=Date.now();
         while(calls.length&&calls[0]<=now-60000)calls.shift();

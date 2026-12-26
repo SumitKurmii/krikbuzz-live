@@ -8,6 +8,7 @@ import {Card} from './Card';
 import {Ask} from './Ask';
 import {MatchTabs,useMatchView} from './MatchTabs';
 import {Loading} from './Loading';
+import {PredictionResults} from './PredictionResults';
 import React,{useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Activity,Send,Trophy,MessagesSquare,Target,LogIn,X,LogOut,Check,Moon,Sun} from 'lucide-react';
@@ -22,6 +23,7 @@ function Chip({ball}){return <span className={'chip '+ball.outcome} title={ball.
 function Hero({balls,status}){
     const last=balls.at(-1), s=last?.score;
     const chance=React.useMemo(()=>chaseChance(s),[s]);
+    const odi=s?.ballLimit===300;const limit=s?.ballLimit??60;
     const moment={SIX:'SIX',FOUR:'FOUR',WICKET:'WICKET'}[last?.outcome];
     const over=balls.filter(b=>b.gameId===last.gameId&&b.innings===last.innings&&b.over===last.over);
     return <section className="hero">
@@ -29,11 +31,11 @@ function Hero({balls,status}){
         <div className="shade"/>
         {moment&&status==='Live'&&<span aria-hidden="true" key={last.seq} className={'moment '+last.outcome}>{moment}</span>}
         <div className="score">
-            <div className="eyebrow"><span className={status==='Live'?'live':status==='Completed'?'completed':'waiting'}>● {status}</span> T10 &nbsp; / &nbsp; INNINGS {s?.innings??'–'}</div>
-            {s?<><div className="team">{s.team} <span>vs {s.innings===1?'Australia':'India'}</span></div>
+            <div className="eyebrow"><span className={status==='Live'?'live':status==='Completed'?'completed':'waiting'}>● {status}</span> {odi?'ODI · 50 overs':'T10'} &nbsp; / &nbsp; INNINGS {s?.innings??'–'}</div>
+            {s?<><div className="team">{s.team} <span className="batting-mark">BAT</span> <span>vs {odi?(s.innings===1?'India':'Sri Lanka'):(s.innings===1?'Australia':'India')} · BOWL</span></div>
                 <div className="figures" aria-live="polite">{s.runs}/{s.wickets} <small>({s.overs} ov)</small></div>
                 <div className="detail">{s.result || (s.inningsEnded?'Innings complete':s.target?
-                    (s.target-s.runs)+' needed from '+(60-s.legalBalls)+' balls':'Run rate  '+s.runRate+'   ·   Extras  '+s.extras)}
+                    (s.target-s.runs)+' needed from '+(limit-s.legalBalls)+' balls':'Run rate  '+s.runRate+'   ·   Extras  '+s.extras)}
                     {s.freeHit&&!s.inningsEnded?'   ·   Free hit':''}</div></>:<h2>Waiting for the first ball</h2>}
         </div>
         <div className="strip"><b>Over {last?.over??'–'}</b>{over.map(b=><Chip key={b.seq} ball={b}/>)}
@@ -69,16 +71,16 @@ function Login({close,success}){
     </dialog>
 }
 
-function Predict({window:pick,login,user,enabled}){
+function Predict({window:pick,login,user,enabled,matchBase=base}){
     const [choice,choose]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
-    const key=[user?.id,pick?.gameId,pick?.innings,pick?.over].join('-');
+    const key=[matchBase,user?.id,pick?.gameId,pick?.innings,pick?.over].join('-');
     const submitted=read('pick');
     const locked=submitted?.key===key?submitted.bucket:null;
     async function send(){
         if(!user)return login();
         setBusy(true);
         try{
-            await api(base+'predictions',{...pick,bucket:choice});
+            await api(matchBase+'predictions',{...pick,bucket:choice});
             save('pick',{key,bucket:choice});setNotice('Prediction saved');
         }catch(err){setNotice(err.message)}finally{setBusy(false)}
     }
@@ -93,11 +95,11 @@ function Predict({window:pick,login,user,enabled}){
     </section>
 }
 
-function Chat({chat,user,login}){
+function Chat({chat,user,login,matchBase=base,onSent}){
     const [text,set]=useState(''),[busy,wait]=useState(false),[error,warn]=useState('');
     async function send(e){
         e.preventDefault();wait(true);
-        try{await api(base+'chat',{text});set('');warn('')}catch(err){warn(err.message)}finally{wait(false)}
+        try{await api(matchBase+'chat',{text});onSent?.();set('');warn('')}catch(err){warn(err.message)}finally{wait(false)}
     }
     return <div className="chat">
         {user?<form className="compose" onSubmit={send}>
@@ -137,12 +139,9 @@ function App(){
             <div className="heading"><h1>Match centre</h1><span>{match==='odi-demo'?'ODI simulation · Game '+(odi?.gameId??'–'):!isLive?'Completed match · Game '+selectedGame:status==='Offline'||status==='Reconnecting'?
                 (last?'Saved '+new Date(last.createdAtMs).toLocaleTimeString():'Waiting for network'):
                 'Simulated match · Game '+(last?.gameId??'–')}</span></div>
-            <nav className="match-tabs" aria-label="Live simulations">
-                <button className={'match-tab '+(match==='demo'?'match-tab-active':'')} aria-pressed={match==='demo'} onClick={()=>setMatch('demo')}><b>India vs Australia · T10</b><small>{last?.score.team} {last?.score.runs??'–'}/{last?.score.wickets??'–'} · Simulation</small></button>
-                <button className={'match-tab '+(match==='odi-demo'?'match-tab-active':'')} aria-pressed={match==='odi-demo'} onClick={()=>setMatch('odi-demo')}><b>India vs Sri Lanka · ODI</b><small>{odi?.balls.at(-1)?.score.team} {odi?.balls.at(-1)?.score.runs??'–'}/{odi?.balls.at(-1)?.score.wickets??'–'} · Simulation</small></button>
-            </nav>
-            {match==='odi-demo'?<Odi snapshot={odi} error={odiError}/>:<>
-            <MatchTabs games={games} selectedGame={selectedGame} selectGame={selectGame}/>
+            <MatchTabs games={games} selectedGame={selectedGame} selectGame={selectGame} match={match} setMatch={setMatch} liveScore={last?.score} odiScore={odi?.balls.at(-1)?.score}/>
+            {match==='odi-demo'?<Odi snapshot={odi} error={odiError} Hero={Hero} Chip={Chip} Predict={Predict} Chat={Chat} user={user} login={login}/>:<>
+
             {viewed?.score.roster==='t10-2025'&&<p><small>Simulated match with 6 Nov 2025 playing XIs · <a href="https://www.cricket.com.au/news/4397141/australia-v-india-fourth-t20i-gold-coast-stadium-carrara-toss-team-news-playing-xi-glenn-maxwell-mitch-marsh-suryakumar-yadav" target="_blank" rel="noreferrer">Squad source</a></small></p>}
             {viewed?.score.roster==='t10-2025'&&<details className="panel"><summary>Playing XIs</summary>{Object.entries(rosters['t10-2025']).map(([team,players])=><p key={team}><b>{team}</b> · {players.join(' · ')}</p>)}</details>}
             {!viewed ? <Loading status={status} historical={!isLive} error={!isLive?historyError:null} retry={isLive?undefined:retryHistory}/> :
@@ -153,6 +152,7 @@ function App(){
                 <aside>
                     {isLive?<Predict key={[last?.nextPrediction?.gameId,last?.nextPrediction?.innings,last?.nextPrediction?.over,user?.id].join('-')} window={last?.nextPrediction} user={user} login={login} enabled={status==='Live'}/>:
                     <section className="panel archive-notice"><h2><Target/>Match completed</h2><p>Browse the scorecards, commentary and AI insights. Predictions and chat are available on the live match.</p><button className="action" onClick={()=>selectGame(null)}>Back to live match</button></section>}
+                    {isLive&&<PredictionResults matchBase={base} user={user}/>}
                     <Ask key={isLive?'live':selectedGame} gameId={isLive?undefined:selectedGame}/>
                 </aside>
                 <section className="panel feed">

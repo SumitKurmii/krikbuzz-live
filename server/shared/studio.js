@@ -63,26 +63,28 @@ const colour={
 
 const substitutes=(line,b)=>line.replace(/\b[BP]\b/g,id=>names(id==='B'?b.batter:b.bowler,b.score?.roster));
 const choose=(mode,en,hi,mix)=>mode==='desi'?hi:mode==='gully'?mix:en;
-const team=s=>s.team==='India'?'भारत':'ऑस्ट्रेलिया';
+const team=s=>s.team==='India'?'भारत':s.team==='Sri Lanka'?'श्रीलंका':'ऑस्ट्रेलिया';
 
 function closing(b,mode){
-    const s=b.score, left=LIMIT-s.legalBalls, need=s.target-s.runs;
+    const s=b.score, left=(s.ballLimit??LIMIT)-s.legalBalls, need=s.target-s.runs;
+    const chase=b.matchId==='odi-demo'?'India':'Australia', defend=b.matchId==='odi-demo'?'Sri Lanka':'India';
+    const chaseHi=team({team:chase}),defendHi=team({team:defend});
     const say=(...args)=>choose(mode,...args);
     if(s.result){
         if(s.result==='Tie')return say('Scores level at the finish. The match is tied!','स्कोर बराबर, मुकाबला टाई!','Dono ka score barabar, match tie!');
         const won=need<=0;
         const margin=won?10-s.wickets:need-1;
         return say(s.result.replace(/1 wickets\b/,'1 wicket').replace(/\b1 runs\b/,'1 run')+'!',
-            won?'ऑस्ट्रेलिया ने '+margin+' विकेट से बाज़ी जीत ली!':'भारत ने '+margin+' रन से मैच जीत लिया!',
-            (won?'Australia ne '+margin+' wicket':'India ne '+margin+' run')+' se match jeet liya!');
+            won?chaseHi+' ने '+margin+' विकेट से बाज़ी जीत ली!':defendHi+' ने '+margin+' रन से मैच जीत लिया!',
+            (won?chase+' ne '+margin+' wicket':defend+' ne '+margin+' run')+' se match jeet liya!');
     }
-    if(s.inningsEnded)return say('That ends the innings. Australia need '+(s.runs+1)+' to win.',
-        'पारी समाप्त। ऑस्ट्रेलिया को जीत के लिए '+(s.runs+1)+' रन चाहिए।','Innings khatam. Australia ka target '+(s.runs+1)+' hai.');
+    if(s.inningsEnded)return say('That ends the innings. '+chase+' need '+(s.runs+1)+' to win.',
+        'पारी समाप्त। '+chaseHi+' को जीत के लिए '+(s.runs+1)+' रन चाहिए।','Innings khatam. '+chase+' ka target '+(s.runs+1)+' hai.');
     if(s.target){
         if(mode==='analyst')return need+' needed from '+left+'. The required rate is '+(need*6/left).toFixed(2)+' per over.';
         if(left===1)return say('One ball left. '+need+' to win!','आख़िरी गेंद बाकी है। जीत के लिए '+need+' रन चाहिए!','Bas ek ball. Jeet ke liye '+need+' run!');
         const close=left<=6;
-        return say((close?'The equation now is ':'Australia need ')+need+' from '+left+(left===1?' ball.':' balls.'),
+        return say((close?'The equation now is ':chase+' need ')+need+' from '+left+(left===1?' ball.':' balls.'),
             'अब जीत के लिए '+left+' गेंदों में '+need+' रन चाहिए।','Ab '+left+' ball mein '+need+' run chahiye.');
     }
     const remaining=6-s.legalBalls%6;
@@ -132,14 +134,15 @@ export function renderCall(b,mode='stadium',length='detailed'){
         names(b.batter,b.score?.roster)+' ka personal score ab '+individual+' hai.'):'';
     // Rotate colour with a delivery-specific fact, especially on repeated singles.
     const alternative=personal||(s.extras?extras:s.legalBalls?rate:'');
-    const extra=focus===0||!alternative?colour[mode][i]:
+    const colourLine=b.matchId==='odi-demo'?colour[mode][i].replace('ten overs','fifty overs').replace('sixty legal balls','three hundred legal balls'):colour[mode][i];
+    const extra=focus===0||!alternative?colourLine:
         focus===2&&s.legalBalls?rate:alternative;
     const parts=[opener,detail,score,finish];
     if(long) {
-        if(extra===colour[mode][i])parts.splice(1,0,extra);
+        if(extra===colourLine)parts.splice(1,0,extra);
         else parts.splice(-1,0,extra);
         if(parts.join(' ').split(/\s+/).length<35){
-            if(extra!==colour[mode][i])parts.splice(1,0,colour[mode][i]);
+            if(extra!==colourLine)parts.splice(1,0,colourLine);
             else if(alternative)parts.splice(-1,0,alternative);
         }
     }

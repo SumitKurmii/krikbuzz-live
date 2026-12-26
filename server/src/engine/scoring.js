@@ -32,7 +32,7 @@ export function beforeNextBall(state) {
     if (!state.inningsEnded) return state;
     if (state.innings === 2) return newMatch(state.gameId + 1, state.seq);
     return {
-        ...newMatch(state.gameId, state.seq), ...(state.roster?{roster:state.roster}:{}),
+        ...newMatch(state.gameId, state.seq), ...(state.roster?{roster:state.roster}:{}),...(state.bowlerPoolVersion?{bowlerPoolVersion:state.bowlerPoolVersion}:{}),
         innings: 2, team: teams[1], target: state.runs + 1
     };
 }
@@ -89,6 +89,6 @@ export function delivery(previous, ball, createdAtMs) {
         innings: s.innings, over, createdAtMs, legal, outcome: ball.type,
         runs: ball.runs, batRuns: legal ? ball.runs : 0, extras: legal ? 0 : ball.runs,
         wicket: ball.type === 'WICKET', batter: s.team + ' #' + s.striker,
-        bowler: teams[2 - s.innings] + ' #' + (7 + (over - 1) % 5), score
+        bowler: teams[2 - s.innings] + ' #' + (s.bowlerPoolVersion===2&&s.innings===2?[5,6,9,10,11][(over-1)%5]:7 + (over - 1) % 5), score
     };
 }
