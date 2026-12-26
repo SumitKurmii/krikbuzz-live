@@ -21,14 +21,14 @@ This provides ordered recovery with duplicate suppression, not exactly-once netw
 
 ## Design limits
 
-- The service runs one simulator and one WebSocket gateway. Multi-instance scaling requires coordinated scheduling and cross-process fan-out.
+- The service can run one simulator with one or two WebSocket gateways. The optional [Redis transport](docs/REDIS.md) distributes committed events; API traffic remains on the primary for quota and rate-limit consistency.
 - Gemini responses have constrained selection and deterministic fallbacks. Unsupported questions are refused, rather than answered from unrelated data.
 - The leaderboard is cumulative across simulated games. Unfinished overs are void.
 - Web Push requires browser permission, a working service worker and HTTPS. Push delivery is best effort.
 
 ## Scaling plan
 
-At 100,000 connected fans, a 1 KB message every 2.5 seconds represents roughly 40 MB/s before protocol overhead. Scale with one authoritative clock, distributed WebSocket gateways, a transactional outbox and Redis fan-out. Keep PostgreSQL as the replay source. Benchmark connection counts, pending buffers, latency and reconnect storms. This is a design proposal, not a tested capacity claim.
+At 100,000 connected fans, a 1 KB message every 2.5 seconds represents roughly 40 MB/s before protocol overhead. Scale the existing single authoritative clock and optional Redis fan-out further with distributed WebSocket gateways and a transactional outbox. Keep PostgreSQL as the replay source. Benchmark connection counts, pending buffers, latency and reconnect storms. This is a design proposal, not a tested capacity claim.
 
 ## Deployment and updates
 

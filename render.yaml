@@ -1,3 +1,4 @@
+# Legacy optional Render preview; the submission deployment runs on AWS EC2.
 services:
   - type: web
     name: krikbuzz-live

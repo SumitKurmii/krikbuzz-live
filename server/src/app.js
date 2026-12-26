@@ -10,11 +10,11 @@ import express from 'express';
 import { attachHub, history, recentGames, gameHistory } from './stream.js';
 import { readMatch, writeBall } from './match.js';
 
-export function createApp(db, ai = null, sendPush) {
+export function createApp(db, ai = null, sendPush, { bus = null } = {}) {
     const annotate = commentary(ai);
     const app = express();
     const server = http.createServer(app);
-    const { wss, publish } = attachHub(server, db);
+    const { wss, publish, catchUp } = attachHub(server, db);
     app.locals.db = db;
     app.use(express.json({ limit: '16kb' }));
     app.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
@@ -28,11 +28,31 @@ export function createApp(db, ai = null, sendPush) {
     app.get('/api/matches/demo/games/:gameId/balls',gameHistory);
     mountAuth(app, tick);
     mountPredictions(app, readMatch);
-    function broadcast(data) {
+    function broadcastLocal(data) {
         const payload = JSON.stringify(data);
         for (const ws of wss.clients) {
             if (ws.readyState===ws.OPEN && !ws.busy && ws.bufferedAmount<1048576) ws.send(payload);
         }
+    }
+    function broadcast(data) {
+        broadcastLocal(data);
+        bus?.publish(data);
+    }
+    // Never republish a remotely received event. SQL covers missed Redis
+    // notifications and long disconnects even on another gateway.
+    if (bus) {
+        bus.listen(data => data.type === 'ball' ? publish(data) : broadcastLocal(data), () => {
+            for (const ws of wss.clients) ws.close(1012, 'Gateway reconnected; resume from last sequence');
+        });
+        let syncing = false;
+        const poll = setInterval(async () => {
+            if (syncing || !wss.clients.size) return;
+            syncing = true;
+            try { await catchUp(); } catch { /* next poll or reconnect retries */ }
+            finally { syncing = false; }
+        }, 2000);
+        poll.unref();
+        server.once('close', () => clearInterval(poll));
     }
     mountSocial(app,ai,broadcast);
     const summarize = mountSummary(app,ai,broadcast);
@@ -49,7 +69,7 @@ export function createApp(db, ai = null, sendPush) {
         const event = await writeBall(db, {...options,annotate});
         const changed = event?.leaderboardChanged;
         if (changed) delete event.leaderboardChanged;
-        if (event) publish(event); // only after COMMIT
+        if (event) { publish(event); bus?.publish(event); } // only after COMMIT
         if (event?.wicket) void notifyWicket(event).catch(()=>console.warn("Wicket notification unavailable"));
         if (event?.score.inningsEnded) void summarize(event).catch(err=>console.error(err.message));
         if (changed) {

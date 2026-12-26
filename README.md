@@ -6,9 +6,9 @@
 
 India AI Open | Round 2 | Built by [Sumit Kurmi](https://github.com/SumitKurmii)
 
-[**Open the live application**](https://krikbuzz-13-239-96-140.sslip.io/) · [Engineering notes](docs/ENGINEERING.md) · [Walkthrough](WALKTHROUGH.md) · [CI checks](https://github.com/SumitKurmii/krikbuzz-live/actions)
+[**Open the live application**](https://krikbuzz-13-239-96-140.sslip.io/) · [Engineering notes](docs/ENGINEERING.md) · [Redis fan-out](docs/REDIS.md) · [Walkthrough](WALKTHROUGH.md) · [CI checks](https://github.com/SumitKurmii/krikbuzz-live/actions)
 
-![React](https://img.shields.io/badge/React-19-087ea4?logo=react&logoColor=white) ![Node](https://img.shields.io/badge/Node.js-24-339933?logo=node.js&logoColor=white) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Persistence-4169e1?logo=postgresql&logoColor=white) ![AWS](https://img.shields.io/badge/AWS-EC2-232f3e) ![Tests](https://img.shields.io/badge/Tests-21%20passing-238636)
+![React](https://img.shields.io/badge/React-19-087ea4?logo=react&logoColor=white) ![Node](https://img.shields.io/badge/Node.js-24-339933?logo=node.js&logoColor=white) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Persistence-4169e1?logo=postgresql&logoColor=white) ![AWS](https://img.shields.io/badge/AWS-EC2-232f3e) ![Tests](https://img.shields.io/badge/Tests-26%20passing-238636)
 
 > A continuous **simulated** India vs Australia T10 match with fictional squads, not a real-world live cricket feed.
 
@@ -18,10 +18,11 @@ India AI Open | Round 2 | Built by [Sumit Kurmi](https://github.com/SumitKurmii)
 | --- | --- |
 | Live score | Ball-by-ball WebSocket updates every 2.5 seconds |
 | Scorecards | Batting, bowling and over details for both innings; browse completed matches |
+| Distributed real-time | Optional Redis Pub/Sub across two independent gateways with one durable score stream |
 | Commentary Studio | Five original editorial channels, three depth modes, Hindi/Hinglish options and match-aware calls |
 | Ask the match | Three pinned questions, 15 additional suggestions, custom typed or voice questions grounded in match data |
 | Fan predictions | Predict the next over, earn points and climb the leaderboard |
-| Fan chat | Sign-in, moderated messages and per-user limits |
+| Fan chat | Sign-in, moderated messages, reserved AI quota and per-user limits |
 | Wicket alerts | Opt-in Web Push for ten minutes on supported browsers |
 | Match insights | Innings recaps and seeded chase-win estimates |
 | Experience | Responsive UI, animated loading, dark mode, reduced-motion support and offline recovery |
@@ -46,16 +47,17 @@ flowchart LR
 - **Single source of truth:** PostgreSQL commits each delivery and updates score/predictions atomically. Every delivery has a monotonically increasing sequence.
 - **Reconnection:** missed deliveries replay from the last applied sequence; duplicates and gaps are handled without inventing scores.
 - **Grounded AI:** Gemini selects curated commentary or verified facts; the application computes the numbers. Local fallbacks and request caps protect the free API quota.
-- **Deployment:** AWS EC2 (Ubuntu), Nginx reverse proxy, HTTPS via Let's Encrypt, systemd and PostgreSQL on persistent EBS storage.
+- **Deployment:** AWS EC2 (Ubuntu), Nginx reverse proxy, HTTPS via Let's Encrypt, systemd and PostgreSQL on persistent EBS storage. Optional Redis fan-out was verified locally with two independent Node processes and a shared native PostgreSQL database.
 
 ## Measured results
 
 | Check | Result |
 | --- | --- |
-| Automated tests | **21/21 passed** on the feature release |
+| Automated tests | **26/26 passed** on the final reliability release |
 | Public WebSocket fan-out | **3,000/3,000** messages delivered in order to 50 simultaneous clients |
 | Public follow-up | **600/600** messages, estimated p95 118 ms, max 132 ms |
-| Recovery | Ordered replay verified after disconnect; user data preserved across restart |
+| Recovery | Ordered replay and 3,000-ball return verified; user data preserved across restart |
+| Two Redis gateways (local) | **300/300** ordered deliveries to 50 clients split across two processes, maximum observed latency 358 ms; cross-gateway chat and replay passed |
 
 The measurements are from specific test runs on December 26, 2026, not an unlimited capacity claim. Clock uncertainty and reproducible commands are documented in the [engineering notes](docs/ENGINEERING.md).
 
@@ -94,7 +96,7 @@ krikbuzz-live/
 
 ## Design trade-offs
 
-This release intentionally uses a single simulator and WebSocket gateway. A multi-instance deployment would require coordinated scheduling and cross-process fan-out (for example, a transactional outbox and Redis). Gemini access and browser notification support vary. The app keeps its core scoring independent of AI availability.
+The application defaults to one simulator and supports an optional second WebSocket gateway with Redis Pub/Sub. A larger deployment needs a durable transactional outbox, centralized API limits and additional load testing. Gemini access and browser notification support vary. Scoring never depends on AI availability.
 
 [Read the full technical details →](docs/ENGINEERING.md)
 

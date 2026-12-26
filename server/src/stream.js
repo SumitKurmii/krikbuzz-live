@@ -128,5 +128,13 @@ export function attachHub(server, db) {
             ws.sent = event.seq;
         }
     }
-    return { wss, publish };
+    async function catchUp() {
+        const {state}=await readMatch(db);
+        for (const ws of wss.clients) {
+            if (ws.readyState !== WebSocket.OPEN || ws.sent>=state.seq) continue;
+            ws.target=Math.max(ws.target,state.seq);
+            void replay(ws);
+        }
+    }
+    return { wss, publish, catchUp };
 }
