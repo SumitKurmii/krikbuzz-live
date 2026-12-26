@@ -89,7 +89,7 @@ krikbuzz-live/
 │   ├── test/         # Scoring, persistence, replay and integration tests
 │   └── scripts/      # WebSocket load / recovery verification
 ├── docs/             # Architecture and engineering detail
-└── WALKTHROUGH.md    # Demo rehearsal and deployment guide
+└── WALKTHROUGH.md    # Technical walkthrough and deployment guide
 ```
 
 ## Design trade-offs

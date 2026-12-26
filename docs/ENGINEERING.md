@@ -85,7 +85,7 @@ At 100,000 fans, measure network throughput, socket buffers and event-loop delay
 
 Use the repository root on Render. Run npm ci --include=dev && npm run build, then npm start. The root scripts install the nested server dependencies and build the client. Use a persistent PostgreSQL database and an always-running Node host with WebSocket upgrades. Verify /api/health and run the 50-client script on the public origin. Test on a real phone, check Gemini availability, and test the simulation overnight before submission.
 
-AI assisted with implementation, testing and documentation. Start the walkthrough with src/engine/scoring.js, then src/match.js, src/stream.js and web/live.js. Inspect the tests before explaining the failure cases. Redis fan-out is a future scaling option.
+AI assisted with implementation, testing and documentation. Core implementation files are src/engine/scoring.js, src/match.js, src/stream.js and web/live.js. Automated tests cover failure cases. Redis fan-out is a future scaling option.
 
 ## Previous Render preview and match centre details
 
