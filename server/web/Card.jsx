@@ -1,12 +1,24 @@
 import React,{useState} from 'react';
 import {ChevronDown} from 'lucide-react';
-import {names} from './players';
+import {names,rosters} from './players';
 import {inningsScorecards} from './stats';
 
+function PlayingXI({roster,teams,innings}){
+    const actual=rosters[roster];
+    if(!actual)return null;
+    return <details className="playing-xi">
+        <summary><b>Playing XI</b><span>{teams[innings-1]} batting</span><ChevronDown/></summary>
+        <div className="xi-grid">{[teams[innings-1],teams[2-innings]].map((team,i)=><section key={team}>
+            <h3>{team}<small>{i===0?'Batting':'Bowling'}</small></h3>
+            <ol>{actual[team]?.map((player,j)=><li key={player}><span>{String(j+1).padStart(2,'0')}</span>{player}</li>)}</ol>
+        </section>)}</div>
+        <small>Historical line-ups · simulated performances.</small>
+    </details>
+}
 function InningsCard({innings,score:s,card,roster,teams}){
     const max=Math.max(...(card?.overs??[]).map(o=>o.runs),1);
     const team=teams[innings-1];
-    if(!s)return <p className="inside">{team} has not started batting.</p>;
+    if(!s)return <><p className="inside">{team} has not started batting.</p><PlayingXI roster={roster} teams={teams} innings={innings}/></>;
     return <section className="innings-body">
         <div className="inside">
             <p>{s.team} · {s.runs}/{s.wickets} · CRR {s.runRate} · Extras {s.extras}</p>
@@ -31,6 +43,7 @@ function InningsCard({innings,score:s,card,roster,teams}){
             <small>Orange marks a wicket · {card.overs.length===1?'Current over':'Last '+Math.min(5,card.overs.length)+' overs'}</small>
             <p>{card.overs.slice(-5).map(o=>o.runs+'/'+o.wickets).join('  ·  ')}</p>
         </div>
+        <PlayingXI roster={roster} teams={teams} innings={innings}/>
     </section>
 }
 

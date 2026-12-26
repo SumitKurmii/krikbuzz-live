@@ -1,0 +1,10 @@
+.match-completion{position:relative;overflow:hidden;text-align:center;padding:1rem;border:1px solid #c0a55b;grid-column:1/-1}
+.match-completion h2{justify-content:center;color:inherit}
+.match-completion .match-result{display:block;font-size:clamp(1.25rem,3vw,1.9rem)}
+.match-completion .player-award{display:grid;gap:.25rem;margin-top:1rem;padding:.7rem;border-radius:10px;background:rgba(194,164,70,.13)}
+.match-completion .player-award b{font-size:1.15rem}
+.match-completion .player-award small{font-size:.75rem}
+.match-completion .match-confetti{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:2}
+.match-confetti i{position:absolute;top:-15px;left:var(--x);width:8px;height:15px;background:hsl(var(--hue),80%,55%);animation:match-confetti-fall 2.9s var(--delay) linear both}
+@keyframes match-confetti-fall{from{transform:translateY(-20px) rotate(0);opacity:1}to{transform:translate(var(--drift),360px) rotate(520deg);opacity:0}}
+@media(prefers-reduced-motion:reduce){.match-confetti{display:none}}

@@ -4,6 +4,7 @@
 const EPOCH=Date.UTC(2026,11,26,12), INTERVAL=2500, SLOT=740, LIMIT=300, BREAK=3;
 const TEAMS=['Sri Lanka','India'];
 import {generateOdiBall} from './engine/simulator.js';
+import {playerOfMatch} from './completion.js';
 function rng(seed){let n=seed>>>0;return ()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;}}
 function blank(gameId,innings=1,target=null,seq=0){
     return {matchId:'odi-demo',roster:'odi-2011',ballLimit:LIMIT,gameId,innings,team:TEAMS[innings-1],target,seq,runs:0,wickets:0,legalBalls:0,extras:0,overs:'0.0',runRate:'0.00',striker:1,partner:2,freeHit:false,inningsEnded:false,result:null};
@@ -47,6 +48,14 @@ export function odiSnapshot(now=Date.now()){
     const {gameId,start}=cursor;
     const played=elapsed-start+1;
     const balls=all.slice(0,played);
+    // Preserve original seeded schedule and game IDs. Only enrich a revealed result.
+    if(balls.at(-1)?.score.result){
+        const last=balls.at(-1);
+        balls[balls.length-1]={...last,score:{...last.score,
+            completedAtMs:EPOCH+(start+all.length-1)*INTERVAL,
+            nextGameAtMs:EPOCH+(start+all.length+BREAK)*INTERVAL,
+            playerOfMatch:playerOfMatch(balls)}};
+    }
     return {id:'odi-demo',simulated:true,format:'ODI',gameId,balls,serverTimeMs:now,intervalMs:INTERVAL,complete:!!balls.at(-1)?.score.result};
 }
 export function mountOdi(app){

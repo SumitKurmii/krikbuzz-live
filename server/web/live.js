@@ -34,11 +34,13 @@ export function useLive(){
     const [chat,setChat]=useState([]),[board,setBoard]=useState([]);
     const [summary,update]=useState(()=>read('summary'));
     const [status,setStatus]=useState('Connecting');
+    const [clockOffset,setClockOffset]=useState(0);
     useEffect(()=>{
         let socket,timer,watchdog,stopped=false;
         let target=initial.log.at(-1)?.seq??0;
         let buffer={...initial};
         let lastCheckpoint=buffer.cursor;
+        let serverOffset=0;
         const accept=next=>{
             if(next && next.seq>=(read('summary')?.seq??0)){
                 save('summary',next);
@@ -71,7 +73,9 @@ export function useLive(){
         }
         async function connect(){
             try{
-                const {matches:[state]}=await api('/api/matches');
+                const {matches:[state],serverTimeMs}=await api('/api/matches');
+                serverOffset=Number.isFinite(serverTimeMs)?serverTimeMs-Date.now():0;
+                if(!stopped)setClockOffset(serverOffset);
                 if(stopped)return;
                 target=state.lastSeq;
                 const reset=buffer.cursor>target||(buffer.log.at(-1)?.seq??0)>target;
@@ -95,7 +99,9 @@ export function useLive(){
                 socket=ws;
                 const arm=()=>{
                     clearTimeout(watchdog);
-                    watchdog=setTimeout(()=>ws.close(),9500);
+                    const due=buffer.log.at(-1)?.score?.nextGameAtMs;
+                    const pause=Number.isFinite(due)?Math.max(0,due-Date.now()-serverOffset):0;
+                    watchdog=setTimeout(()=>ws.close(),9500+Math.min(30000,pause));
                 };
                 arm();
                 ws.onopen=()=>{
@@ -136,5 +142,5 @@ export function useLive(){
             window.removeEventListener('pagehide',checkpoint);
         };
     },[]);
-    return {balls,chat,board,status,summary,snapshotVersion};
+    return {balls,chat,board,status,summary,snapshotVersion,clockOffset};
 }

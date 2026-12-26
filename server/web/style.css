@@ -302,3 +302,50 @@ svg.insight-graph text{font-family:inherit;font-size:10px;fill:currentColor}
 [data-theme=dark] .answer-box strong,[data-theme=dark] .answer-box .answer-label,[data-theme=dark] .ask .answer-box p:not(:empty){color:#d9fbe6}
 @media(max-width:650px){.unified-matches{gap:6px}.unified-matches .match-tab{padding:9px 10px}.unified-matches .match-tab b{font-size:11px}.unified-matches .match-tab small{font-size:10px}.innings-tabs{margin:0 11px 12px}.innings-tabs button{padding:9px}.innings-tabs b{font-size:18px}.card h2{padding:14px 12px 9px}}
 .more-suggestions{max-height:144px;overflow-y:auto;align-content:flex-start;padding-right:4px;scrollbar-width:thin;overscroll-behavior:contain}
+/* Compact match navigation and one independently accessible fan area. */
+.unified-matches{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));overflow:visible;gap:8px}
+.unified-matches .match-tab{min-width:0;width:100%;padding:10px 12px;overflow:hidden}
+.unified-matches .match-tab b,.unified-matches .match-tab small{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.finished-games{padding:16px 18px;margin-bottom:16px}
+.finished-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.finished-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:8px;margin:12px 0}
+.finished-list button{display:flex;flex-direction:column;align-items:flex-start;text-align:left;border:1px solid var(--line);border-radius:10px;padding:11px;min-width:0}
+.finished-list button[aria-pressed=true]{background:#e2f6ed;border-color:#168b6e;color:#086449}
+.finished-list span{font-size:11px;color:inherit}
+.fan-panel{grid-column:2;grid-row:1/4;position:sticky;top:12px;max-height:calc(100dvh - 24px);min-height:0;display:block;overflow:auto;overscroll-behavior:auto;scrollbar-width:thin}
+.fan-shell{overflow:visible!important;padding:0!important}
+.fan-tabs{position:sticky;top:0;z-index:2;display:flex;padding:7px;gap:5px;border-bottom:1px solid var(--line);background:white;border-radius:17px 17px 0 0}
+.fan-tabs button{flex:1;min-width:0;border-radius:9px;white-space:nowrap;font-size:12px;padding:9px 6px}
+.fan-tabs button[aria-pressed=true]{background:#e2f6ed;color:#086449}
+.fan-content[hidden]{display:none!important}
+.fan-content>.panel{box-shadow:none;border:0;border-radius:0}
+.fan-content>.panel+.panel{border-top:1px solid var(--line)}
+.fan-content>.practice-note{display:block;padding:0 18px 12px}
+.playing-xi{border-top:1px solid var(--line);padding-bottom:12px}
+.playing-xi:not([open]){padding-bottom:0}
+.playing-xi>small{display:block;padding:8px 14px 0}
+.xi-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0 14px}
+.xi-grid>section{border:1px solid var(--line);border-radius:10px;overflow:hidden;min-width:0}
+.xi-grid h3{font-size:13px;padding:9px;margin:0;border-bottom:1px solid var(--line);display:flex;align-items:center;flex-wrap:wrap;gap:4px;justify-content:space-between}
+.xi-grid h3 small{font-size:10px}
+.card .xi-grid ol{margin:0;padding:0;list-style:none}
+.xi-grid li{padding:6px 8px;font-size:12px;display:flex;align-items:center;gap:5px;border-bottom:1px solid var(--line);line-height:1.4}
+.xi-grid li:last-child{border:0}.xi-grid li span{font-size:10px;font-weight:800;color:var(--green);flex-shrink:0}
+[data-theme=dark] .fan-tabs{background:#132724}
+[data-theme=dark] .fan-tabs button[aria-pressed=true],[data-theme=dark] .finished-list button[aria-pressed=true]{background:#234b3c;color:#c5ffb5}
+@media(max-width:850px){
+.fan-panel{width:100%;position:static;max-height:none;overflow:visible;order:1}
+.fan-tabs{position:static}
+.layout>.hero{order:0}.layout>.card{order:2}.layout>.match-insights{order:3}.layout>.feed{order:4}
+}
+@media(max-width:650px){
+.unified-matches{gap:5px}.unified-matches .match-tab{padding:8px 6px}
+.unified-matches .match-tab b{font-size:11px}.unified-matches .match-tab small{font-size:10px}
+.finished-head{align-items:flex-start;flex-direction:column;gap:3px}
+.xi-grid{gap:7px;margin:0 10px}.xi-grid li{font-size:11px;padding:6px 5px}
+}
+
+/* Completion card remains in the score column; fan tools stay independently accessible. */
+.layout>.match-completion{grid-column:1;width:100%}
+@media(min-width:851px){.layout>.fan-panel{grid-row:1/6}}
+@media(max-width:850px){.layout>.match-completion{order:1}.layout>.fan-panel{order:2}.layout>.card{order:3}.layout>.match-insights{order:4}.layout>.feed{order:5}}

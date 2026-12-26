@@ -1,6 +1,7 @@
 import { predictionWindow, settle } from './predictions.js';
 import { beforeNextBall, delivery } from './engine/scoring.js';
 import { generateBall } from './engine/simulator.js';
+import { MATCH_BREAK_MS,playerOfMatch } from './completion.js';
 
 export const INTERVAL = 2500;
 
@@ -19,16 +20,24 @@ export async function page(db, since, through) {
 
 // Acquire the same row lock for both timer and admin writes. Recheck the due
 // time inside the lock so overlapping ticks cannot both generate a delivery.
-export function writeBall(db, { force = false, draw = generateBall, annotate } = {}) {
+export function writeBall(db, { force = false, draw = generateBall, annotate, clock = Date.now } = {}) {
     return db.transaction(async tx => {
         const { state, next_due_ms } = await readMatch(tx, true);
-        const now = Date.now();
+        const now = clock();
+        // Force can skip ordinary pacing but cannot truncate a committed match break.
+        if (state.result && Number(state.nextGameAtMs)>now) return null;
         if (!force && Number(next_due_ms) > now) return null;
         const next = beforeNextBall(state);
         if (!state.seq || (state.inningsEnded && state.innings===2)) {next.roster='t10-2025';next.bowlerPoolVersion=2;}
         let ball = draw();
         if (next.freeHit && ball.type === 'WICKET') ball = { type: 'DOT', runs: 0 };
         const event = delivery(next, ball, now);
+        if(event.score.result){
+            const {rows}=await tx.query("SELECT event FROM balls WHERE match_id=$1 AND game_id=$2 ORDER BY seq",[event.matchId,event.gameId]);
+            event.score.completedAtMs=now;
+            event.score.nextGameAtMs=now+MATCH_BREAK_MS;
+            event.score.playerOfMatch=playerOfMatch([...rows.map(row=>row.event),event]);
+        }
         annotate?.(event);
         event.nextPrediction = predictionWindow(event.score);
         await tx.query(
@@ -36,7 +45,7 @@ export function writeBall(db, { force = false, draw = generateBall, annotate } =
             [event.matchId,event.seq,event.gameId,event.innings,event.over,JSON.stringify(event)]);
         const changed = await settle(tx,event);
         await tx.query('UPDATE matches SET state=$1, next_due_ms=$2 WHERE id=$3',
-            [JSON.stringify(event.score),now + INTERVAL,event.matchId]);
+            [JSON.stringify(event.score),event.score.nextGameAtMs??now + INTERVAL,event.matchId]);
         if (changed) event.leaderboardChanged = true;
         return event;
     });

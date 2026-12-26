@@ -42,21 +42,30 @@ export function useMatchView(balls,snapshotVersion=0){
         historyError:matching?history.error:'',retryHistory:()=>setRetry(n=>n+1),isLive};
 }
 
-export function MatchTabs({games,selectedGame,selectGame,match,setMatch,liveScore,odiScore}){
+export function MatchTabs({match,setMatch,selectGame,liveScore,odiScore}){
+    const activate=id=>{setMatch(id);selectGame(null)};
+    const brief=s=>s?.team?s.team+' '+s.runs+'/'+s.wickets+' ('+s.overs+' ov)':'Simulation';
+    return <nav className="match-tabs unified-matches" aria-label="Choose a match">
+        <button type="button" aria-pressed={match==='demo'} className="match-tab"
+            onClick={()=>activate('demo')}><b>IND vs AUS</b><small>T10 · {brief(liveScore)}</small></button>
+        <button type="button" aria-pressed={match==='odi-demo'} className="match-tab"
+            onClick={()=>activate('odi-demo')}><b>IND vs SL</b><small>ODI · {brief(odiScore)}</small></button>
+        <button type="button" aria-pressed={match==='finished'} className="match-tab"
+            onClick={()=>activate('finished')}><b>Finished games</b><small>Match archive</small></button>
+    </nav>
+}
+
+export function FinishedGames({games,selectedGame,selectGame}){
     const archive=games.filter(game=>game.archived);
     const choices=selectedGame!==null&&!archive.some(game=>game.gameId===selectedGame)?
         [...archive,{gameId:selectedGame,score:null}]:archive;
-    const activate=id=>{setMatch(id);selectGame(null)};
-    const brief=s=>s?.team?s.team+' '+s.runs+'/'+s.wickets+' ('+s.overs+' ov)':'Simulation';
-    return <nav className="match-tabs unified-matches" aria-label="Choose a live match or a completed T10 match">
-        <button type="button" aria-pressed={match==='demo'&&selectedGame===null} className="match-tab"
-            onClick={()=>activate('demo')}><b>IND vs AUS · T10</b><small>{brief(liveScore)}</small></button>
-        <button type="button" aria-pressed={match==='odi-demo'} className="match-tab"
-            onClick={()=>activate('odi-demo')}><b>IND vs SL · ODI</b><small>{brief(odiScore)}</small></button>
-        {choices.map(({gameId,score})=><button type="button" key={gameId} className="match-tab"
-            aria-pressed={match==='demo'&&selectedGame===gameId} onClick={()=>{setMatch('demo');selectGame(gameId)}}>
-            <b>T10 #{gameId} · Completed</b><small>{score?.result||'Completed game'}</small>
-        </button>)}
-
-    </nav>
+    return <section className="panel finished-games" aria-label="Completed T10 games">
+        <div className="finished-head"><h2>Finished games</h2><small>Recent T10 simulations</small></div>
+        {!choices.length?<p>Completed matches will appear here as they finish.</p>:
+            <div className="finished-list">{choices.map(({gameId,score})=><button type="button" key={gameId}
+                aria-pressed={selectedGame===gameId} onClick={()=>selectGame(gameId)}>
+                <span>IND vs AUS · T10 #{gameId}</span><b>{score?.result||'Completed game'}</b>
+            </button>)}</div>}
+        <small>ODI currently shows the active game only.</small>
+    </section>
 }

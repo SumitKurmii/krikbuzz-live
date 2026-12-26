@@ -1,14 +1,16 @@
 import {useOdi,Odi} from './Odi';
 import {Studio} from './Studio';
 import {MatchInsights} from './MatchInsights';
-import {names,rosters} from './players';
+import {names} from './players';
 import {chaseChance} from './chase';
 import {Alerts} from './Alerts';
 import {Card} from './Card';
 import {Ask} from './Ask';
-import {MatchTabs,useMatchView} from './MatchTabs';
+import {MatchTabs,FinishedGames,useMatchView} from './MatchTabs';
 import {Loading} from './Loading';
 import {PredictionResults} from './PredictionResults';
+import {FanPanel} from './FanPanel';
+import {MatchCompletion} from './MatchCompletion';
 import React,{useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Activity,Send,Trophy,MessagesSquare,Target,LogIn,X,LogOut,Check,Moon,Sun} from 'lucide-react';
@@ -113,7 +115,7 @@ function Chat({chat,user,login,matchBase=base,onSent}){
 }
 
 function App(){
-    const {balls,chat,board,status,summary,snapshotVersion}=useLive();
+    const {balls,chat,board,status,summary,snapshotVersion,clockOffset}=useLive();
     const [match,setMatch]=useState('demo');
     const {snapshot:odi,error:odiError}=useOdi(match==='odi-demo');
     const {games,selectedGame,selectGame,viewBalls,historyReady,historyError,retryHistory,isLive}=useMatchView(balls,snapshotVersion);
@@ -136,25 +138,25 @@ function App(){
             {user?<><LogOut/><span>{user.name} · Sign out</span></>:<><LogIn/>Sign in</>}
         </button></div></header>
         <main className="wrap">
-            <div className="heading"><h1>Match centre</h1><span>{match==='odi-demo'?'ODI simulation · Game '+(odi?.gameId??'–'):!isLive?'Completed match · Game '+selectedGame:status==='Offline'||status==='Reconnecting'?
+            <div className="heading"><h1>Match centre</h1><span>{match==='finished'&&selectedGame===null?'Recent completed games':match==='odi-demo'?'ODI simulation · Game '+(odi?.gameId??'–'):!isLive?'Completed match · Game '+selectedGame:status==='Offline'||status==='Reconnecting'?
                 (last?'Saved '+new Date(last.createdAtMs).toLocaleTimeString():'Waiting for network'):
                 'Simulated match · Game '+(last?.gameId??'–')}</span></div>
             <MatchTabs games={games} selectedGame={selectedGame} selectGame={selectGame} match={match} setMatch={setMatch} liveScore={last?.score} odiScore={odi?.balls.at(-1)?.score}/>
             {match==='odi-demo'?<Odi snapshot={odi} error={odiError} Hero={Hero} Chip={Chip} Predict={Predict} Chat={Chat} user={user} login={login}/>:<>
 
-            {viewed?.score.roster==='t10-2025'&&<p><small>Simulated match with 6 Nov 2025 playing XIs · <a href="https://www.cricket.com.au/news/4397141/australia-v-india-fourth-t20i-gold-coast-stadium-carrara-toss-team-news-playing-xi-glenn-maxwell-mitch-marsh-suryakumar-yadav" target="_blank" rel="noreferrer">Squad source</a></small></p>}
-            {viewed?.score.roster==='t10-2025'&&<details className="panel"><summary>Playing XIs</summary>{Object.entries(rosters['t10-2025']).map(([team,players])=><p key={team}><b>{team}</b> · {players.join(' · ')}</p>)}</details>}
+            {match==='finished'&&<FinishedGames games={games} selectedGame={selectedGame} selectGame={selectGame}/>}
+            {!(match==='finished'&&selectedGame===null)&&<>
             {!viewed ? <Loading status={status} historical={!isLive} error={!isLive?historyError:null} retry={isLive?undefined:retryHistory}/> :
             <div className="layout">
                 <Hero balls={viewBalls} status={isLive?status:'Completed'}/>
+                <MatchCompletion score={viewed?.score} active={isLive&&match==='demo'} live={status==='Live'} clockOffset={clockOffset}/>
                 <Card balls={viewBalls} summary={isLive?summary:null} historyReady={historyReady} historyError={historyError} retryHistory={retryHistory}/>
                 <MatchInsights balls={viewBalls} historyReady={historyReady} historyError={historyError} retryHistory={retryHistory} Chip={Chip} isLive={isLive} status={status}/>
-                <aside>
-                    {isLive?<Predict key={[last?.nextPrediction?.gameId,last?.nextPrediction?.innings,last?.nextPrediction?.over,user?.id].join('-')} window={last?.nextPrediction} user={user} login={login} enabled={status==='Live'}/>:
-                    <section className="panel archive-notice"><h2><Target/>Match completed</h2><p>Browse the scorecards, commentary and AI insights. Predictions and chat are available on the live match.</p><button className="action" onClick={()=>selectGame(null)}>Back to live match</button></section>}
-                    {isLive&&<PredictionResults matchBase={base} user={user}/>}
-                    <Ask key={isLive?'live':selectedGame} gameId={isLive?undefined:selectedGame}/>
-                </aside>
+                <FanPanel canPredict={isLive}
+                    predict={<Predict key={[last?.nextPrediction?.gameId,last?.nextPrediction?.innings,last?.nextPrediction?.over,user?.id].join('-')} window={last?.nextPrediction} user={user} login={login} enabled={status==='Live'}/>}
+                    results={<PredictionResults matchBase={base} user={user} gameId={last?.gameId}/>}
+                    ask={<Ask key={isLive?'live':selectedGame} gameId={isLive?undefined:selectedGame}/>}/>
+
                 <section className="panel feed">
                     <nav>{(isLive?[Activity,MessagesSquare,Trophy]:[Activity]).map((Icon,i)=><button key={i} aria-pressed={tab===i||!isLive} onClick={()=>setTab(i)}><Icon/>{['Ball by ball','Fan chat','Leaderboard'][i]}</button>)}</nav>
                     {(tab===0||!isLive)&&<Studio balls={viewBalls} Chip={Chip}/>}
@@ -162,7 +164,7 @@ function App(){
                     {isLive&&tab===2&&(!board.length?<p>Rankings appear after the first predicted over ends.</p>:board.map((row,i)=>
                         <article className="rank" key={row.userId}><b>#{i+1}</b> {row.name} {row.userId===user?.id?'(you)':''}<strong>{row.points} pts</strong></article>))}
                 </section>
-            </div>}</>}
+            </div>}</>}</>}
         </main>
         {modal&&<Login close={()=>show(false)} success={session=>{save('session',session);setUser(session.user);show(false)}}/>}
     </>
