@@ -28,39 +28,7 @@ export function gemini(key, model = 'gemini-3.1-flash-lite') {
     };
 }
 
-// Cache reusable prose by outcome. Only the scoring engine supplies names and figures.
-const calls = {
-    DOT:'Dot ball', RUN:'Runs added', FOUR:'Four!', SIX:'Six!', WICKET:'Bowled!',
-    WIDE:'Wide, another delivery needed', NO_BALL:'No-ball, free hit to come'
-};
-export function commentary(ai) {
-    const cache = new Map();
-    return event => {
-        const {outcome,runs,batter,bowler,seq} = event;
-        const key = outcome + runs;
-        let entry = cache.get(key);
-        if (ai && (!entry || entry.retry < Date.now())) {
-            entry = {retry:Infinity,lines:[]};
-            cache.set(key,entry);
-            // No await in the ball path. Cold starts use the factual call.
-            ai('Write five short English cricket commentary reactions to this delivery, one per line. '+
-                'Use only this outcome. No names, numbers, invented shots, direction, fielders or match context. '+
-                'No bullets or introduction. Maximum eight words per line.',{outcome,runs})
-                .then(text => {
-                    if (text==='BLOCK') throw Error('Blocked commentary');
-                    entry.lines = text.split(/\n/).map(s=>s.trim()).filter(s =>
-                        /^[A-Za-z ,.!’'-]{4,65}$/.test(s) && s.split(/\s+/).length<=8 &&
-                        !/\b(one|two|three|four|five|six|seven|eight|nine|ten|hundred|fifty|first|last|wins?)\b/i.test(s));
-                    if (!entry.lines.length) entry.retry = Date.now()+300000;
-                }).catch(()=>{entry.retry=Date.now()+300000;});
-        }
-        const lines = entry?.lines ?? [];
-        const call = lines.length ? lines[seq % lines.length] : calls[outcome];
-        const detail = outcome==='WICKET' ? 'bowled' : runs+' run'+(runs===1?'':'s');
-        event.commentary = bowler+' to '+batter+' · '+detail+'. '+call;
-        event.commentarySource = lines.length ? 'gemini' : 'rules';
-    };
-}
+export {commentary} from './director.js';
 
 const topics = {
     TOP:/^(?:who(?: is|'s| was) (?:the )?|show (?:me )?(?:the )?)?(?:top scorer|highest (?:run )?scorer|scored (?:the )?most runs|has (?:the )?most runs)(?: today| so far| this innings)?$/,

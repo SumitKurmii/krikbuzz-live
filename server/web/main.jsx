@@ -1,4 +1,5 @@
-import {names,hindi} from './players';
+import {Studio} from './Studio';
+import {names} from './players';
 import {chaseChance} from './chase';
 import {Alerts} from './Alerts';
 import {Card} from './Card';
@@ -137,7 +138,6 @@ function App(){
     const last=balls.at(-1);
     const [tab,setTab]=useState(0),[user,setUser]=useState(read('session')?.user),[modal,show]=useState(false);
     const [night,setNight]=useState(()=>read('dark')??window.matchMedia('(prefers-color-scheme: dark)').matches);
-    const [hi,setHi]=useState(()=>read('hi')===true);
     useEffect(()=>{document.documentElement.dataset.theme=night?'dark':'light';save('dark',night)},[night]);
     const login=()=>show(true);
     useEffect(()=>{
@@ -164,13 +164,7 @@ function App(){
                 </aside>
                 <section className="panel feed">
                     <nav>{[Activity,MessagesSquare,Trophy].map((Icon,i)=><button key={i} aria-pressed={tab===i} onClick={()=>setTab(i)}><Icon/>{['Ball by ball','Fan chat','Leaderboard'][i]}</button>)}</nav>
-                    {tab===0&&<div className="language"><span>Commentary</span>
-                        <button aria-pressed={!hi} onClick={()=>{setHi(false);save('hi',false)}}>English</button>
-                        <button lang="hi" aria-pressed={hi} onClick={()=>{setHi(true);save('hi',true)}}>हिन्दी</button>
-                    </div>}
-                    {tab===0&&(!last?<p>Waiting for updates…</p>:balls.filter(b=>b.gameId===last.gameId).reverse().map(b=>
-                        <article className="delivery" key={b.seq}><b>{b.over-1}.{(b.score.legalBalls-Number(b.legal))%6+1}</b>
-                        <Chip ball={b}/><div lang={hi?'hi':'en'}>{hi?hindi(b):names(b.commentary||b.outcome)}</div><strong>{b.score.runs}/{b.score.wickets}</strong></article>))}
+                    {tab===0&&<Studio balls={balls} Chip={Chip}/>}
                     {tab===1&&<Chat chat={chat} user={user} login={login}/>}
                     {tab===2&&(!board.length?<p>Rankings appear after the first predicted over ends.</p>:board.map((row,i)=>
                         <article className="rank" key={row.userId}><b>#{i+1}</b> {row.name} {row.userId===user?.id?'(you)':''}<strong>{row.points} pts</strong></article>))}

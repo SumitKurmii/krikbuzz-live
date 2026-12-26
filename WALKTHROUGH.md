@@ -20,7 +20,7 @@ Suppose the fan applied 410, then lost connectivity. The server commits 411–41
 
 ## Where mistakes are still possible
 
-- A model can misunderstand a paraphrase. Inspect the exact query selected, the innings and the sequence cutoff. The server never executes model-written SQL. English commentary uses cached reactions and factual fallbacks. Hindi uses templates.
+- A model can misunderstand a paraphrase. Inspect the exact query selected, the innings and the sequence cutoff. The server never executes model-written SQL. Commentary Studio supplies 180 original opening lines. Gemini chooses the order and focus for each channel. The server checks every choice and the renderer fills numeric facts from the event. Cached plans and local fallbacks keep the feed independent of AI latency.
 - The leaderboard is cumulative over the demo stream. Unfinished overs are void. A pick is submitted once, even if the same user clicks from two devices.
 - Browser permission, push service support, a working service worker and HTTPS all matter. A mock transport test confirms payload creation, not delivery to a physical device.
 - The server runs a single replica. Replay depends on keeping the same database. A new blank database cannot recover history.

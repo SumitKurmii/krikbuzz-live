@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {chaseChance} from '../web/chase.js';
-import {names,hindi} from '../web/players.js';
+import {renderCall} from '../shared/studio.js';
+import {names} from '../web/players.js';
 
 test('a chase counts wins only, shares free-hit rules and reproduces across clients',()=>{
     const s={runs:10,legalBalls:59,wickets:9,target:11};
@@ -17,5 +18,5 @@ test('a chase counts wins only, shares free-hit rules and reproduces across clie
 });
 test('stable IDs render consistently in the card, commentary and answers',()=>{
     assert.equal(names('India #10 and India #1'),'Dev Kapoor and Aarav Mehta');
-    assert.match(hindi({bowler:'Australia #7',batter:'India #10',outcome:'FOUR'}),/Dev Kapoor · चौका/);
+    assert.match(renderCall({seq:1,bowler:'Australia #7',batter:'India #10',outcome:'FOUR'},'desi','quick'),/चौका|चार/);
 });

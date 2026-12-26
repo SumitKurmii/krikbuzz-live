@@ -22,7 +22,7 @@ export function newMatch(gameId = 1, seq = 0) {
         matchId: 'demo', gameId, seq, innings: 1, team: teams[0],
         runs: 0, wickets: 0, legalBalls: 0, extras: 0,
         overs: '0.0', runRate: '0.00', target: null,
-        striker: 1, partner: 2, freeHit: false,
+        striker: 1, partner: 2, freeHit: false, batterRuns: {},
         inningsEnded: false, result: null
     };
 }
@@ -48,6 +48,10 @@ export function applyBall(state, ball) {
     const runs = s.runs + ball.runs;
     const wickets = s.wickets + Number(wicket);
     const legalBalls = s.legalBalls + Number(legal);
+    // Old snapshots without individual totals wait for the next innings.
+    const batterRuns = s.batterRuns && {
+        ...s.batterRuns, [s.striker]:(s.batterRuns[s.striker]??0)+(legal?ball.runs:0)
+    };
     const chased = s.target !== null && runs >= s.target;
     const inningsEnded = chased || wickets === 10 || legalBalls === LIMIT;
 
@@ -63,7 +67,7 @@ export function applyBall(state, ball) {
         else result = teams[0] + ' won by ' + (s.target - 1 - runs) + ' runs';
     }
     return {
-        ...s, seq: s.seq + 1, runs, wickets, legalBalls, striker, partner,
+        ...s, seq: s.seq + 1, runs, wickets, batterRuns, legalBalls, striker, partner,
         lastOver: Math.floor(s.legalBalls / 6) + 1,
         extras: s.extras + (legal ? 0 : ball.runs),
         freeHit: ball.type === 'NO_BALL' || (!legal && s.freeHit),
@@ -76,9 +80,12 @@ export function delivery(previous, ball, createdAtMs) {
     const s = beforeNextBall(previous);
     const score = applyBall(s, ball);
     const over = Math.floor(s.legalBalls / 6) + 1;
+    const before = s.batterRuns?.[s.striker] ?? 0;
+    const after = score.batterRuns?.[s.striker] ?? 0;
+    const milestone = [50,100,150,200,250,300,350].find(mark=>before<mark&&after>=mark);
     const legal = score.legalBalls !== s.legalBalls;
     return {
-        type: 'ball', matchId: s.matchId, seq: score.seq, gameId: s.gameId,
+        type: 'ball', ...(milestone?{milestone}:{}), matchId: s.matchId, seq: score.seq, gameId: s.gameId,
         innings: s.innings, over, createdAtMs, legal, outcome: ball.type,
         runs: ball.runs, batRuns: legal ? ball.runs : 0, extras: legal ? 0 : ball.runs,
         wicket: ball.type === 'WICKET', batter: s.team + ' #' + s.striker,

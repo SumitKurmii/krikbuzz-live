@@ -79,7 +79,7 @@ At 100,000 fans, measure network throughput, socket buffers and event-loop delay
 - POST /api/matches/demo/chat with a bearer token and {"text":"Good over!"}. GET the same URL for the latest 50 messages. The server checks moderation before storing anything. It locks the user row for the final count and insert, then publishes after commit. Abuse returns 422, excess messages return 429 and moderation errors with a configured provider return 503. Incoming raw WebSocket messages cannot bypass the API.
 - POST /api/matches/demo/ask with {"question":"Who is the top scorer?"}. A local parser handles common buttons. Gemini maps other relevant questions to supported topics. Only fixed application code and parameterized SQL produce the answer. A sequence cutoff keeps all statistics at one point in time. Batting totals exclude extras. A model can still misunderstand a question, so test unsupported and ambiguous prompts.
 - For Gemini, set GEMINI_API_KEY in the server environment, optionally overriding GEMINI_MODEL. Never put the key in the React app or commit .env. Model calls send a question, chat text, delivery outcome or a list of computed innings facts. Use synthetic test data. Check your project's model access and quotas before public testing.
-- A call every 2.5 seconds would consume 34,560 requests a day. The server instead requests reusable lines for each outcome and run combination in the background. The first occurrence and failures use rule-based prose. Later balls combine cached reactions with the actual names and runs. Inspect commentarySource on each ball. This is not a unique model call per ball. Review generated phrases for accuracy before submission.
+- A call every 2.5 seconds would consume 34,560 requests a day. Commentary Studio asks Gemini to arrange batches of verified phrases per outcome. Inspect commentarySource and studio on each delivery. The model selects the composition, and the engine supplies all names, results and statistics.
 - Without a key the local demo uses a keyword filter, a narrow question parser and factual delivery templates. These fallbacks do not verify live Gemini behavior. The automated provider test mocks HTTP. For live testing try friendly chat, an indirect insult, a top scorer question and repeated ball outcomes. Verify HTTP status codes and the source field.
 - The offline scorecard keeps up to 150 deliveries on the device. The service worker caches public assets only. Load once online via HTTPS or localhost, wait for a score, switch offline and reload. Recent data displays with an offline indicator until the socket catches up. Voice questions use browser speech recognition where available and require microphone permission.
 
@@ -100,7 +100,7 @@ After the last ball of an innings, the server ranks precomputed facts asynchrono
 ## Match tools
 
 - The chase estimate simulates 2,000 finishes using the same outcome weights, target, free hit, wickets and legal balls. A fixed seed gives devices the same estimate. A tie counts as an unsuccessful chase. This is an estimate for the simulator only.
-- English commentary uses generated reactions with rule-based fallbacks. Hindi uses outcome templates. The UI resolves stable player IDs to fictional names, including in answers and highlights.
+- Five commentary channels use original lines and verified match data. The UI resolves stable player IDs to fictional names, including in answers and highlights.
 - Night mode and language preference persist locally. Boundary and wicket animations respect reduced-motion settings.
 
 ## Verification
@@ -112,3 +112,21 @@ A public follow-up sampled up to twelve clock probes before measurement. All 600
 In a separate local run on the release branch with native PostgreSQL, 50 clients received all 300 expected messages with a maximum estimated delay of 13 ms and 2 ms clock uncertainty. These figures describe the stated samples only.
 
 Tests use disposable databases. The restart test opens the same database three times and verifies accounts, sessions, picks, points, chat and replay. For native PostgreSQL, RESTART_TEST_URL must point at its own empty test database. Push tests exercise payload generation with a fake transport and never contact a real subscriber.
+
+## Commentary Studio
+
+Open **Ball by ball**, select a commentary style and choose Quick, Detailed or Entertainment. Use **Full call** to expand a single delivery. Preferences stay on the device. The app does not impersonate broadcasters or use recordings.
+
+| Channel | Editorial approach |
+| --- | --- |
+| Stadium Thunder | Lead with the outcome and the player. Bring the chase equation forward at the finish. |
+| Desi Darbar | Hindi wordplay, rhyme and everyday comparisons. |
+| Cricket Analyst | Required rate, legal balls, extras and the cost of a wicket. |
+| Gully Cricket | Hinglish and street-cricket humour. |
+| Classic Radio | Names, the delivery and a clear score for a listener following without pictures. |
+
+**How it works.** The library in server/shared/calls.js includes four openings for each of nine outcomes across five channels. server/src/director.js sends only the relevant examples and outcome to Gemini. Each batch is a set of four ordered opener and focus choices per channel. The parser rejects invalid selections. It never inserts raw model text. The first ball and provider failures use a deterministic local selection. Requests run asynchronously once per outcome per process on success. Failed batches wait five minutes before retrying.
+
+The renderer adds a longer reaction, the score, milestones, free hits, the chase equation and result when relevant. The default line and plan are stored with the ball, so switches between modes and offline replay require no AI requests. Older innings without individual totals skip milestone announcements until a fresh innings starts.
+
+**Broadcast references.** The writing draws on the decisive finish in [the ICC recap of the 2011 final](https://www.icc-cricket.com/tournaments/cricketworldcup/news/icc-mens-cricket-world-cup-greatest-moments-the-final-16), [Star Sports’ selection of Hindi one-liners](https://www.youtube.com/watch?v=MnujNNr_CFE) and [the ICC interview about calling the 2019 final](https://www.icc-cricket.com/tournaments/cricketworldcup/news/you-could-commentate-on-sport-your-whole-life-and-never-get-a-moment-like-that-ian-smith-recalls-epic-cwc19-finale). All preloaded calls are original.

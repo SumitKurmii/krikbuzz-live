@@ -42,7 +42,8 @@ test('chat stream, atomic limits, grounded answers and delayed commentary',{time
     assert.equal((await (await fetch(origin+base+'chat')).json()).messages.length,5);
     const draw = (type,runs)=>tick({force:true,draw:()=>({type,runs})});
     assert.equal((await draw('FOUR',4)).commentarySource,'rules');
-    delayed.resolve('What a boundary!');
+    delayed.resolve(JSON.stringify(Object.fromEntries(['stadium','desi','analyst','gully','radio'].map(
+        mode=>[mode,[[0,0],[1,0],[2,1],[3,2]]]))));
     await new Promise(resolve=>setImmediate(resolve));
     assert.equal((await draw('FOUR',4)).commentarySource,'gemini');
     await draw('WIDE',1);
