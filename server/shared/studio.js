@@ -124,14 +124,24 @@ export function renderCall(b,mode='stadium',length='detailed'){
     const finish=closing(b,mode);
     const long=length==='show';
     const focus=plan?.[1]??b.seq%3;
-    const lively=['desi','gully','stadium'].includes(mode);
-    const extra=lively?colour[mode][i]:focus===1&&s.extras?extras:focus===2&&s.legalBalls?rate:colour[mode][i];
+    const player=b.batter?.split('#')[1];
+    const individual=s.batterRuns?.[player];
+    const personal=individual!==undefined&&b.batRuns>0&&!b.milestone?choose(mode,
+        names(b.batter)+' moves to '+individual+' for the innings.',
+        names(b.batter)+' के खाते में अब '+individual+' रन हो गए हैं।',
+        names(b.batter)+' ka personal score ab '+individual+' hai.'):'';
+    // Rotate colour with a delivery-specific fact, especially on repeated singles.
+    const alternative=personal||(s.extras?extras:s.legalBalls?rate:'');
+    const extra=focus===0||!alternative?colour[mode][i]:
+        focus===2&&s.legalBalls?rate:alternative;
     const parts=[opener,detail,score,finish];
     if(long) {
         if(extra===colour[mode][i])parts.splice(1,0,extra);
         else parts.splice(-1,0,extra);
-        if(parts.join(' ').split(/\s+/).length<35&&s.legalBalls&&extra!==rate)
-            parts.splice(-1,0,focus===1&&s.extras&&extra!==extras?extras:rate);
+        if(parts.join(' ').split(/\s+/).length<35){
+            if(extra!==colour[mode][i])parts.splice(1,0,colour[mode][i]);
+            else if(alternative)parts.splice(-1,0,alternative);
+        }
     }
     return parts.filter(Boolean).join(' ');
 }
