@@ -24,7 +24,7 @@ India AI Open | Round 2 | Built by [Sumit Kurmi](https://github.com/SumitKurmii)
 | Fan predictions | Predict the next over, earn points and climb the leaderboard |
 | Fan chat | Sign-in, moderated messages, reserved AI quota and per-user limits |
 | Wicket alerts | Opt-in Web Push for ten minutes on supported browsers |
-| Match insights | Innings recaps and seeded chase-win estimates |
+| Match insights | Interactive delivery replay, cumulative runs comparison and over-by-over seeded chase-win estimates; both current and completed games |
 | Experience | Responsive UI, animated loading, dark mode, reduced-motion support and offline recovery |
 
 ## Architecture
@@ -101,3 +101,7 @@ The application defaults to one simulator and supports an optional second WebSoc
 [Read the full technical details →](docs/ENGINEERING.md)
 
 Built with AI-assisted implementation, testing and documentation.
+
+### Two independent simulation streams
+- `demo` is still the required persisted T10 simulator and retains its original API, WebSocket route and fan features. Only newly started games carry the 2025 lineup identifier; archived games preserve their fictional names. Real XI source: [Cricket Australia, 6 November 2025](https://www.cricket.com.au/news/4397141/australia-v-india-fourth-t20i-gold-coast-stadium-carrara-toss-team-news-playing-xi-glenn-maxwell-mitch-marsh-suryakumar-yadav).
+- `odi-demo` is an independent 50-over simulation inspired by the [2011 World Cup final playing XIs (BCCI)](https://www.bcci.tv/news/article/toss-report-ind-v-sl-2011-cwc-final). It does not reproduce the real match or assert historical scores. A deterministic seeded game and the server UTC clock produce a common sequence for all clients, including after restarts; completed scores remain visible for three delivery intervals before the next seeded game. Fetch `GET /api/matches/odi-demo/balls` or use `?gameId=...&since=...` for incremental deliveries. Both match cards remain visible and update while either match is selected (ODI polls every 2.5 seconds when selected, 5 seconds otherwise). The ODI tab is read-only; it does not use Gemini or mix chat, predictions or alerts with the required T10 match.

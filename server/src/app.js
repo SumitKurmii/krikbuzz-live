@@ -1,3 +1,4 @@
+import {mountOdi,odiSnapshot} from './odi.js';
 import { mountAlerts } from './alerts.js';
 import { mountSummary } from './summary.js';
 import { commentary } from './ai.js';
@@ -21,8 +22,10 @@ export function createApp(db, ai = null, sendPush, { bus = null } = {}) {
     app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
     app.get('/api/matches', async (_req, res) => {
         const { state } = await readMatch(db);
-        res.json({ matches: [{ id: 'demo', lastSeq: state.seq, nextPrediction: predictionWindow(state), ...state }], serverTimeMs: Date.now() });
+        const now=Date.now(), odi=odiSnapshot(now), latest=odi.balls.at(-1);
+        res.json({ matches: [{ id: 'demo', lastSeq: state.seq, nextPrediction: predictionWindow(state), ...state }, {id:odi.id,lastSeq:latest.seq,format:'ODI',simulated:true,...latest.score}], serverTimeMs: now });
     });
+    mountOdi(app);
     app.get('/api/matches/demo/balls', history);
     app.get('/api/matches/demo/games',recentGames);
     app.get('/api/matches/demo/games/:gameId/balls',gameHistory);

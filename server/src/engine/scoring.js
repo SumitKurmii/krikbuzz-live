@@ -32,7 +32,7 @@ export function beforeNextBall(state) {
     if (!state.inningsEnded) return state;
     if (state.innings === 2) return newMatch(state.gameId + 1, state.seq);
     return {
-        ...newMatch(state.gameId, state.seq),
+        ...newMatch(state.gameId, state.seq), ...(state.roster?{roster:state.roster}:{}),
         innings: 2, team: teams[1], target: state.runs + 1
     };
 }

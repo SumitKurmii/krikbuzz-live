@@ -1,5 +1,7 @@
+import {useOdi,Odi} from './Odi';
 import {Studio} from './Studio';
-import {names} from './players';
+import {MatchInsights} from './MatchInsights';
+import {names,rosters} from './players';
 import {chaseChance} from './chase';
 import {Alerts} from './Alerts';
 import {Card} from './Card';
@@ -110,6 +112,8 @@ function Chat({chat,user,login}){
 
 function App(){
     const {balls,chat,board,status,summary,snapshotVersion}=useLive();
+    const [match,setMatch]=useState('demo');
+    const {snapshot:odi,error:odiError}=useOdi(match==='odi-demo');
     const {games,selectedGame,selectGame,viewBalls,historyReady,historyError,retryHistory,isLive}=useMatchView(balls,snapshotVersion);
     const last=balls.at(-1);
     const viewed=viewBalls.at(-1);
@@ -130,14 +134,22 @@ function App(){
             {user?<><LogOut/><span>{user.name} · Sign out</span></>:<><LogIn/>Sign in</>}
         </button></div></header>
         <main className="wrap">
-            <div className="heading"><h1>Match centre</h1><span>{!isLive?'Completed match · Game '+selectedGame:status==='Offline'||status==='Reconnecting'?
+            <div className="heading"><h1>Match centre</h1><span>{match==='odi-demo'?'ODI simulation · Game '+(odi?.gameId??'–'):!isLive?'Completed match · Game '+selectedGame:status==='Offline'||status==='Reconnecting'?
                 (last?'Saved '+new Date(last.createdAtMs).toLocaleTimeString():'Waiting for network'):
                 'Simulated match · Game '+(last?.gameId??'–')}</span></div>
+            <nav className="match-tabs" aria-label="Live simulations">
+                <button className={'match-tab '+(match==='demo'?'match-tab-active':'')} aria-pressed={match==='demo'} onClick={()=>setMatch('demo')}><b>India vs Australia · T10</b><small>{last?.score.team} {last?.score.runs??'–'}/{last?.score.wickets??'–'} · Simulation</small></button>
+                <button className={'match-tab '+(match==='odi-demo'?'match-tab-active':'')} aria-pressed={match==='odi-demo'} onClick={()=>setMatch('odi-demo')}><b>India vs Sri Lanka · ODI</b><small>{odi?.balls.at(-1)?.score.team} {odi?.balls.at(-1)?.score.runs??'–'}/{odi?.balls.at(-1)?.score.wickets??'–'} · Simulation</small></button>
+            </nav>
+            {match==='odi-demo'?<Odi snapshot={odi} error={odiError}/>:<>
             <MatchTabs games={games} selectedGame={selectedGame} selectGame={selectGame}/>
+            {viewed?.score.roster==='t10-2025'&&<p><small>Simulated match with 6 Nov 2025 playing XIs · <a href="https://www.cricket.com.au/news/4397141/australia-v-india-fourth-t20i-gold-coast-stadium-carrara-toss-team-news-playing-xi-glenn-maxwell-mitch-marsh-suryakumar-yadav" target="_blank" rel="noreferrer">Squad source</a></small></p>}
+            {viewed?.score.roster==='t10-2025'&&<details className="panel"><summary>Playing XIs</summary>{Object.entries(rosters['t10-2025']).map(([team,players])=><p key={team}><b>{team}</b> · {players.join(' · ')}</p>)}</details>}
             {!viewed ? <Loading status={status} historical={!isLive} error={!isLive?historyError:null} retry={isLive?undefined:retryHistory}/> :
             <div className="layout">
                 <Hero balls={viewBalls} status={isLive?status:'Completed'}/>
                 <Card balls={viewBalls} summary={isLive?summary:null} historyReady={historyReady} historyError={historyError} retryHistory={retryHistory}/>
+                <MatchInsights balls={viewBalls} historyReady={historyReady} historyError={historyError} retryHistory={retryHistory} Chip={Chip} isLive={isLive} status={status}/>
                 <aside>
                     {isLive?<Predict key={[last?.nextPrediction?.gameId,last?.nextPrediction?.innings,last?.nextPrediction?.over,user?.id].join('-')} window={last?.nextPrediction} user={user} login={login} enabled={status==='Live'}/>:
                     <section className="panel archive-notice"><h2><Target/>Match completed</h2><p>Browse the scorecards, commentary and AI insights. Predictions and chat are available on the live match.</p><button className="action" onClick={()=>selectGame(null)}>Back to live match</button></section>}
@@ -150,7 +162,7 @@ function App(){
                     {isLive&&tab===2&&(!board.length?<p>Rankings appear after the first predicted over ends.</p>:board.map((row,i)=>
                         <article className="rank" key={row.userId}><b>#{i+1}</b> {row.name} {row.userId===user?.id?'(you)':''}<strong>{row.points} pts</strong></article>))}
                 </section>
-            </div>}
+            </div>}</>}
         </main>
         {modal&&<Login close={()=>show(false)} success={session=>{save('session',session);setUser(session.user);show(false)}}/>}
     </>

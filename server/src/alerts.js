@@ -54,7 +54,7 @@ export function mountAlerts(app,send=sendNotification) {
         const {rows}=await db.query('SELECT endpoint,keys FROM wicket_alerts WHERE expires_at>now()');
         if(!rows.length)return;
         const vapidDetails={subject:'https://github.com/SumitKurmii/krikbuzz-live',...await identity(db)};
-        const data=JSON.stringify({title:'Wicket! '+names(event.batter),seq:event.seq,
+        const data=JSON.stringify({title:'Wicket! '+names(event.batter,event.score?.roster),seq:event.seq,
             body:event.score.team+' '+event.score.runs+'/'+event.score.wickets+' after '+event.score.overs+' overs'});
         for(let i=0;i<rows.length;i+=8){
             await Promise.all(rows.slice(i,i+8).map(async subscription=>{

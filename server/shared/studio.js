@@ -61,7 +61,7 @@ const colour={
     ]
 };
 
-const substitutes=(line,b)=>line.replace(/\b[BP]\b/g,id=>names(id==='B'?b.batter:b.bowler));
+const substitutes=(line,b)=>line.replace(/\b[BP]\b/g,id=>names(id==='B'?b.batter:b.bowler,b.score?.roster));
 const choose=(mode,en,hi,mix)=>mode==='desi'?hi:mode==='gully'?mix:en;
 const team=s=>s.team==='India'?'भारत':'ऑस्ट्रेलिया';
 
@@ -93,7 +93,7 @@ function closing(b,mode){
 }
 
 function special(b,mode){
-    const s=b.score, batter=names(b.batter);
+    const s=b.score, batter=names(b.batter,b.score?.roster);
     const say=(...args)=>choose(mode,...args);
     if(b.milestone)return say(batter+' reaches '+b.milestone+'!',batter+' ने '+b.milestone+' रन पूरे किए!',batter+' ke '+b.milestone+' poore!');
     if(s.inningsEnded)return '';
@@ -127,9 +127,9 @@ export function renderCall(b,mode='stadium',length='detailed'){
     const player=b.batter?.split('#')[1];
     const individual=s.batterRuns?.[player];
     const personal=individual!==undefined&&b.batRuns>0&&!b.milestone?choose(mode,
-        names(b.batter)+' moves to '+individual+' for the innings.',
-        names(b.batter)+' के खाते में अब '+individual+' रन हो गए हैं।',
-        names(b.batter)+' ka personal score ab '+individual+' hai.'):'';
+        names(b.batter,b.score?.roster)+' moves to '+individual+' for the innings.',
+        names(b.batter,b.score?.roster)+' के खाते में अब '+individual+' रन हो गए हैं।',
+        names(b.batter,b.score?.roster)+' ka personal score ab '+individual+' hai.'):'';
     // Rotate colour with a delivery-specific fact, especially on repeated singles.
     const alternative=personal||(s.extras?extras:s.legalBalls?rate:'');
     const extra=focus===0||!alternative?colour[mode][i]:

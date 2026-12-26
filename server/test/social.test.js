@@ -48,7 +48,7 @@ test('chat stream, atomic limits, grounded answers and delayed commentary',{time
     await new Promise(resolve=>setImmediate(resolve));
     assert.equal((await draw('FOUR',4)).commentarySource,'gemini');
     await draw('WIDE',1);
-    assert.equal(await ask('Leading batter?'),'India #1 leads with 8 runs.');
+    assert.equal(await ask('Leading batter?'),'Abhishek Sharma leads with 8 runs.');
     assert.match(await ask('Who is the top scorer?'),/8 runs/);
     assert.match(await ask('Score?'),/9\/0/);
     assert.match(await ask('What is the pitch like?'),/only answer/);
@@ -56,7 +56,7 @@ test('chat stream, atomic limits, grounded answers and delayed commentary',{time
     assert.match(await ask('Fours?'),/2 fours/);
     assert.match(await ask('Extras?'),/1 extras/);
     assert.match(await ask('Wickets left?'),/10 wickets remaining/);
-    assert.match(await ask('Aarav Mehta runs?'),/8 runs/);
+    assert.match(await ask('Abhishek Sharma runs?'),/8 runs/);
     assert.equal(questionCalls,0);
     assert.match(await ask('Summarize both teams score'),/9\/0/);
     assert.equal(await ask('Summarize both teams score'),await ask('Summarize both teams score'));

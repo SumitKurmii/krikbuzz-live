@@ -34,7 +34,7 @@ export function scorecard(events) {
         partnershipBalls = e.wicket ? 0 : partnershipBalls+Number(e.legal);
     }
     const s = events.at(-1)?.score;
-    const required = s?.target && !s.inningsEnded ? ((s.target-s.runs)*6/(60-s.legalBalls)).toFixed(2) : null;
+    const required = s?.target && !s.inningsEnded ? ((s.target-s.runs)*6/((s.ballLimit??60)-s.legalBalls)).toFixed(2) : null;
     return {bat:[...bat.values()],bowl:[...bowl.values()],overs:[...overs.values()],partnership,partnershipBalls,required};
 }
 

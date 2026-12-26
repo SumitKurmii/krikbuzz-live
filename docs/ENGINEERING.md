@@ -136,3 +136,12 @@ The renderer adds a longer reaction, the score, milestones, free hits, the chase
 - Both innings scorecards use complete actual game delivery history fetched from GET /api/matches/demo/games/:gameId/balls and reconciled by sequence with the live stream. No partial scorecards are shown as complete.
 - GET /api/matches/demo/games lists the live simulated match and up to four completed games; match tabs switch between these real stored histories, without additional simulators. Archived views are read-only for predictions/chat.
 - Three pinned AI questions, 15 expandable suggestions, and a typed or spoken question about either innings or the selected game. Most questions need no model call.
+
+
+## Match insight views
+
+The replay, innings-comparison and win-chance panels share the selected game's existing ordered delivery history. Replay is independent of the live scoreboard, predictions and chat; the slider, manual steps and optional autoplay select an actual committed delivery. Changing the match resets the replay.
+
+The innings worm uses cumulative score and legal overs; illegal deliveries may increase the score without advancing horizontally. The chase chart is available only after the second innings begins. It samples completed overs and the latest recorded delivery (at most eleven points in T10), applying the same 2,000 deterministic finish simulations used by the existing chase estimator. A tie is not a successful chase. The charts are illustrative model estimates, not betting odds or observations from a real cricket feed.
+
+No new model requests, Redis keys or API endpoints are needed. The browser uses the match view's existing single-game history; reconnect still uses bounded latest-ball display and ordered replay with an independent cursor. Test cases check extras, innings separation, over sampling, terminal chase estimates and replay cursor selection.
