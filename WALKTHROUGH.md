@@ -7,10 +7,10 @@ Use this as a rehearsal checklist. Explain each choice in your own words and sho
 | Time | Demo | What to explain |
 | --- | --- | --- |
 | 0–2 min | Open the site in two windows. Compare the over strip on the next legal ball. | One simulator, one stored event per delivery, one sequence across games. |
-| 2–4 min | Expand Scorecard. Show the eight-event test in server/test/engine.test.js. | Sequence counts all eight events. Six legal balls produce 1.0 overs. Eight bat runs plus two extras produce 10/1. |
+| 2–4 min | Open both innings scorecards and switch to a completed match. Show the eight-event test in server/test/engine.test.js. | Sequence counts all eight events. Six legal balls produce 1.0 overs. Eight bat runs plus two extras produce 10/1. |
 | 4–6 min | Turn one browser offline for three balls. Restore connectivity. | The service worker keeps the shell. The last local sequence is the replay cursor. Watch the ordered deliveries fill in. |
 | 6–8 min | Pick an over, wait for the result and open Leaderboard. | A row lock orders the first delivery against late picks. The composite primary key rejects duplicates. A wide locks the over. |
-| 8–10 min | Ask who leads, compare the card and try a request for a future outcome. | A model can choose a topic. Only the database and fixed code provide scores. Unsupported prompts are refused. |
+| 8–10 min | Try a pinned question, an additional suggestion, a player-specific custom question and a request for an unsupported future outcome. | The model can select verified facts; only the database and fixed code provide statistics. Unsupported prompts are refused. |
 | 10–12 min | Show test/social.test.js and test/alerts.test.js. | A per-user lock prevents six concurrent sends from bypassing the rate limit. Moderation happens before storage. Push opt-in has a ten-minute expiry. |
 | 12–15 min | Show the load report, deployment tradeoffs and a failure you fixed. | Separate latency from arrival spread. Explain the 512 MiB Render startup failure, native PostgreSQL preview and current EC2 host. |
 
