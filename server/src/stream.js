@@ -38,6 +38,37 @@ export async function history(req, res) {
     res.end(']}');
 }
 
+// A game is one two-innings simulation within the perpetual demo stream.
+// Query only the most recent game IDs so this remains inexpensive as history grows.
+export async function recentGames(req, res) {
+    const db = req.app.locals.db;
+    const { state } = await readMatch(db);
+    const { rows } = await db.query(
+        "SELECT DISTINCT ON (game_id) game_id,event FROM balls WHERE match_id='demo' AND game_id >= $1 AND game_id < $2 ORDER BY game_id DESC,seq DESC",
+        [Math.max(1,state.gameId-4),state.gameId]);
+    res.json({games:[
+        {gameId:state.gameId,score:state,archived:false},
+        ...rows.filter(row=>row.event.score.result).map(row=>({gameId:row.game_id,score:row.event.score,archived:true}))
+    ]});
+}
+
+// Full, ordered game history (not the browser's last-150 delivery cache).
+// Capture the committed upper bound; a newly generated ball cannot leak
+// into this snapshot while the live socket continues to receive deliveries.
+export async function gameHistory(req,res) {
+    const db = req.app.locals.db;
+    let gameId;
+    try { gameId=cursor(req.params.gameId); if(!gameId) throw Error(); }
+    catch { return res.status(400).json({error:'Invalid game ID'}); }
+    const {state}=await readMatch(db);
+    if(gameId>state.gameId) return res.status(404).json({error:'Game not found'});
+    const {rows}=await db.query(
+        "SELECT event FROM balls WHERE match_id='demo' AND game_id=$1 AND seq <= $2 ORDER BY seq",
+        [gameId,state.seq]);
+    if(!rows.length && gameId!==state.gameId) return res.status(404).json({error:'Game not found'});
+    res.json({gameId,balls:rows.map(row=>row.event)});
+}
+
 export function attachHub(server, db) {
     const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096 });
     // Each socket records the highest committed seq it needs. While a page

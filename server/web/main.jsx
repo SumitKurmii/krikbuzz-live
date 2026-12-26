@@ -3,9 +3,12 @@ import {names} from './players';
 import {chaseChance} from './chase';
 import {Alerts} from './Alerts';
 import {Card} from './Card';
+import {Ask} from './Ask';
+import {MatchTabs,useMatchView} from './MatchTabs';
+import {Loading} from './Loading';
 import React,{useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {Activity,Send,Mic,Trophy,MessagesSquare,Target,Sparkles,LogIn,X,LogOut,Check,Moon,Sun} from 'lucide-react';
+import {Activity,Send,Trophy,MessagesSquare,Target,LogIn,X,LogOut,Check,Moon,Sun} from 'lucide-react';
 import './style.css';
 import {useLive,api,base,read,save} from './live';
 import Stadium from './Stadium';
@@ -24,7 +27,7 @@ function Hero({balls,status}){
         <div className="shade"/>
         {moment&&status==='Live'&&<span aria-hidden="true" key={last.seq} className={'moment '+last.outcome}>{moment}</span>}
         <div className="score">
-            <div className="eyebrow"><span className={status==='Live'?'live':'waiting'}>● {status}</span> T10 &nbsp; / &nbsp; INNINGS {s?.innings??'–'}</div>
+            <div className="eyebrow"><span className={status==='Live'?'live':status==='Completed'?'completed':'waiting'}>● {status}</span> T10 &nbsp; / &nbsp; INNINGS {s?.innings??'–'}</div>
             {s?<><div className="team">{s.team} <span>vs {s.innings===1?'Australia':'India'}</span></div>
                 <div className="figures" aria-live="polite">{s.runs}/{s.wickets} <small>({s.overs} ov)</small></div>
                 <div className="detail">{s.result || (s.inningsEnded?'Innings complete':s.target?
@@ -88,34 +91,6 @@ function Predict({window:pick,login,user,enabled}){
     </section>
 }
 
-function Ask(){
-    const [question,set]=useState(''),[reply,answer]=useState(''),[busy,working]=useState(false);
-    const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
-    async function ask(q){
-        if(!q.trim()||busy)return;
-        set(q);working(true);
-        try{answer((await api(base+'ask',{question:q})).answer)}catch(err){answer(err.message)}finally{working(false)}
-    }
-    function speak(){
-        const mic=new Speech();
-        mic.lang='en-IN';
-        mic.onresult=e=>ask(e.results[0][0].transcript);
-        mic.onerror=()=>answer('Voice unavailable. Type your question below.');
-        mic.onstart=()=>answer('Listening…');
-        mic.start();
-    }
-    return <section className="panel ask">
-        <h2><Sparkles/>Ask the match</h2>
-        <div className="suggest">{['Top scorer?','Run rate?','Sixes?'].map(q=><button key={q} onClick={()=>ask(q)}>{q}</button>)}</div>
-        <form className="compose" onSubmit={e=>{e.preventDefault();ask(question)}}>
-            <input aria-label="Match question" value={question} placeholder="Ask about this innings…" onChange={e=>set(e.target.value)} maxLength={240}/>
-            {Speech&&<button type="button" aria-label="Voice question" onClick={speak}><Mic/></button>}
-            <button aria-label="Ask" disabled={busy}><Send/></button>
-        </form>
-        <p role="status">{busy?'Checking the scorecard…':names(reply)}</p>
-    </section>
-}
-
 function Chat({chat,user,login}){
     const [text,set]=useState(''),[busy,wait]=useState(false),[error,warn]=useState('');
     async function send(e){
@@ -135,11 +110,14 @@ function Chat({chat,user,login}){
 
 function App(){
     const {balls,chat,board,status,summary}=useLive();
+    const {games,selectedGame,selectGame,viewBalls,historyReady,historyError,retryHistory,isLive}=useMatchView(balls);
     const last=balls.at(-1);
+    const viewed=viewBalls.at(-1);
     const [tab,setTab]=useState(0),[user,setUser]=useState(read('session')?.user),[modal,show]=useState(false);
     const [night,setNight]=useState(()=>read('dark')??window.matchMedia('(prefers-color-scheme: dark)').matches);
     useEffect(()=>{document.documentElement.dataset.theme=night?'dark':'light';save('dark',night)},[night]);
     const login=()=>show(true);
+    useEffect(()=>{if(!isLive)setTab(0)},[isLive]);
     useEffect(()=>{
         const expire=()=>{setUser(null);login()};
         window.addEventListener('expired',expire);
@@ -152,24 +130,27 @@ function App(){
             {user?<><LogOut/><span>{user.name} · Sign out</span></>:<><LogIn/>Sign in</>}
         </button></div></header>
         <main className="wrap">
-            <div className="heading"><h1>Match centre</h1><span>{status==='Offline'||status==='Reconnecting'?
+            <div className="heading"><h1>Match centre</h1><span>{!isLive?'Completed match · Game '+selectedGame:status==='Offline'||status==='Reconnecting'?
                 (last?'Saved '+new Date(last.createdAtMs).toLocaleTimeString():'Waiting for network'):
                 'Simulated match · Game '+(last?.gameId??'–')}</span></div>
+            <MatchTabs games={games} selectedGame={selectedGame} selectGame={selectGame}/>
+            {!viewed ? <Loading status={status} historical={!isLive} error={!isLive?historyError:null} retry={isLive?undefined:retryHistory}/> :
             <div className="layout">
-                <Hero balls={balls} status={status}/>
-                <Card balls={balls} summary={summary}/>
+                <Hero balls={viewBalls} status={isLive?status:'Completed'}/>
+                <Card balls={viewBalls} summary={isLive?summary:null} historyReady={historyReady} historyError={historyError} retryHistory={retryHistory}/>
                 <aside>
-                    <Predict key={[last?.nextPrediction?.gameId,last?.nextPrediction?.innings,last?.nextPrediction?.over,user?.id].join('-')} window={last?.nextPrediction} user={user} login={login} enabled={status==='Live'}/>
-                    <Ask/>
+                    {isLive?<Predict key={[last?.nextPrediction?.gameId,last?.nextPrediction?.innings,last?.nextPrediction?.over,user?.id].join('-')} window={last?.nextPrediction} user={user} login={login} enabled={status==='Live'}/>:
+                    <section className="panel archive-notice"><h2><Target/>Match completed</h2><p>Browse the scorecards, commentary and AI insights. Predictions and chat are available on the live match.</p><button className="action" onClick={()=>selectGame(null)}>Back to live match</button></section>}
+                    <Ask key={isLive?'live':selectedGame} gameId={isLive?undefined:selectedGame}/>
                 </aside>
                 <section className="panel feed">
-                    <nav>{[Activity,MessagesSquare,Trophy].map((Icon,i)=><button key={i} aria-pressed={tab===i} onClick={()=>setTab(i)}><Icon/>{['Ball by ball','Fan chat','Leaderboard'][i]}</button>)}</nav>
-                    {tab===0&&<Studio balls={balls} Chip={Chip}/>}
-                    {tab===1&&<Chat chat={chat} user={user} login={login}/>}
-                    {tab===2&&(!board.length?<p>Rankings appear after the first predicted over ends.</p>:board.map((row,i)=>
+                    <nav>{(isLive?[Activity,MessagesSquare,Trophy]:[Activity]).map((Icon,i)=><button key={i} aria-pressed={tab===i||!isLive} onClick={()=>setTab(i)}><Icon/>{['Ball by ball','Fan chat','Leaderboard'][i]}</button>)}</nav>
+                    {(tab===0||!isLive)&&<Studio balls={viewBalls} Chip={Chip}/>}
+                    {isLive&&tab===1&&<Chat chat={chat} user={user} login={login}/>}
+                    {isLive&&tab===2&&(!board.length?<p>Rankings appear after the first predicted over ends.</p>:board.map((row,i)=>
                         <article className="rank" key={row.userId}><b>#{i+1}</b> {row.name} {row.userId===user?.id?'(you)':''}<strong>{row.points} pts</strong></article>))}
                 </section>
-            </div>
+            </div>}
         </main>
         {modal&&<Login close={()=>show(false)} success={session=>{save('session',session);setUser(session.user);show(false)}}/>}
     </>

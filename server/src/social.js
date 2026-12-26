@@ -1,16 +1,20 @@
 import { requireUser } from './auth.js';
-import { answer } from './ai.js';
+import { createMatchAnswer } from './matchAnswers.js';
 
 const abuse = /\b(?:fuck\w*|sh[i1]t|b[i1]tch\w*|idiots?|stupid|assholes?|bastards?|morons?|losers?|kill yourself|kill you|kys|chu+t[i1]y[a@]\w*|madarchod|bhenchod|behenchod|bhosdike|gandu|mc|bc)\b|च[ुू]तिया|मादरचोद|बहनचोद|गांडू/i;
 const path = '/api/matches/demo/';
 
 export function mountSocial(app,ai,broadcast) {
     const db = app.locals.db;
+    const answer = createMatchAnswer(db,ai);
     app.post(path+'ask',async (req,res) => {
         const question = req.body?.question;
         if (typeof question!=='string' || !question.trim() || question.length>240)
             return res.status(400).json({error:'Ask a question up to 240 characters.'});
-        res.json({answer:await answer(db,ai,question.trim())});
+        const gameId = req.body?.gameId;
+        if (gameId!==undefined && (!Number.isSafeInteger(gameId) || gameId<1))
+            return res.status(400).json({error:'Invalid match.'});
+        res.json({answer:await answer(question.trim(),gameId)});
     });
     app.get(path+'chat', async (_req,res) => {
         const {rows} = await db.query(`SELECT c.id,u.name,c.body AS text,c.sent_at AS "sentAt"

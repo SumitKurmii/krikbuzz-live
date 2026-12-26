@@ -26,3 +26,15 @@ test('scorecard reconciles extras, dismissals, partnerships and required rate',a
     const selected=await recap(events,async ()=>'[3,2,0]');
     assert.deepEqual(selected.highlights,[3,2,0].map(i=>highlights(events)[i]));
 });
+
+test('no new batter is invented when the last ball of an innings is a wicket',()=>{
+    let state=newMatch();
+    const events=[];
+    for(let i=0;i<60;i++){
+        const event=delivery(state,{type:i===59?'WICKET':'DOT',runs:0},100);
+        events.push(event);
+        state=event.score;
+    }
+    assert.equal(state.inningsEnded,true);
+    assert.deepEqual(scorecard(events).bat.map(b=>b.name),['India #1','India #2']);
+});

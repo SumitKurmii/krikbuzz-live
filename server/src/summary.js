@@ -18,6 +18,20 @@ export async function recap(events,ai) {
 
 export function mountSummary(app,ai,broadcast) {
     const db=app.locals.db;
+    // Automatic innings recaps must not consume the entire provider budget.
+    // Beyond this process-local rolling cap, factual summaries still work.
+    const raw=process.env.GEMINI_RECAP_MAX_RPD;
+    const parsed=raw===undefined||raw.trim()===''?12:Number(raw);
+    const limit=Number.isSafeInteger(parsed)&&parsed>=0?parsed:12;
+    const attempts=[];
+    const budgeted=()=>{
+        if(!ai||!limit)return null;
+        const now=Date.now();
+        while(attempts.length&&attempts[0]<=now-86400000)attempts.shift();
+        if(attempts.length>=limit)return null;
+        attempts.push(now);
+        return ai;
+    };
     app.get('/api/matches/demo/summary',async (_req,res)=>{
         const {rows}=await db.query('SELECT data FROM summaries ORDER BY seq DESC LIMIT 1');
         res.json({summary:rows[0]?.data??null});
@@ -26,7 +40,7 @@ export function mountSummary(app,ai,broadcast) {
         const {gameId,innings,seq}=event;
         const {rows}=await db.query(`SELECT event FROM balls WHERE match_id='demo' AND game_id=$1
             AND innings=$2 AND seq<=$3 ORDER BY seq`,[gameId,innings,seq]);
-        const summary={gameId,innings,seq,team:event.score.team,...await recap(rows.map(r=>r.event),ai)};
+        const summary={gameId,innings,seq,team:event.score.team,...await recap(rows.map(r=>r.event),budgeted())};
         await db.query('INSERT INTO summaries(seq,data) VALUES ($1,$2) ON CONFLICT DO NOTHING',[seq,JSON.stringify(summary)]);
         broadcast({type:'summary',summary});
     };

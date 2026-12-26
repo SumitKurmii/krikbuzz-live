@@ -7,7 +7,7 @@ import { predictionWindow, mountPredictions, leaderboard } from './predictions.j
 import { mountAuth } from './auth.js';
 import http from 'node:http';
 import express from 'express';
-import { attachHub, history } from './stream.js';
+import { attachHub, history, recentGames, gameHistory } from './stream.js';
 import { readMatch, writeBall } from './match.js';
 
 export function createApp(db, ai = null, sendPush) {
@@ -24,6 +24,8 @@ export function createApp(db, ai = null, sendPush) {
         res.json({ matches: [{ id: 'demo', lastSeq: state.seq, nextPrediction: predictionWindow(state), ...state }], serverTimeMs: Date.now() });
     });
     app.get('/api/matches/demo/balls', history);
+    app.get('/api/matches/demo/games',recentGames);
+    app.get('/api/matches/demo/games/:gameId/balls',gameHistory);
     mountAuth(app, tick);
     mountPredictions(app, readMatch);
     function broadcast(data) {

@@ -4,7 +4,7 @@
   "description": "",
   "main": "server.js",
   "scripts": {
-    "test": "node --test",
+    "test": "node --test --test-concurrency=1",
     "dev": "npm run build && nodemon --watch src --watch server.js server.js",
     "start": "node server.js",
     "build": "vite build web --outDir ../dist --emptyOutDir"

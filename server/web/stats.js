@@ -2,6 +2,13 @@
 export function scorecard(events) {
     const bat = new Map(), bowl = new Map(), overs = new Map();
     let partnership = 0, partnershipBalls = 0;
+    // Complete innings start with two openers, including a non-striker
+    // who might never face a delivery. Add only actual batting participants.
+    const addBatter=name=>{if(!bat.has(name))bat.set(name,{name,runs:0,balls:0,fours:0,sixes:0});};
+    if(events.length && events[0].score.legalBalls<=1 && events[0].score.wickets<=1){
+        addBatter(events[0].score.team+' #1');
+        addBatter(events[0].score.team+' #2');
+    }
     for (const e of events) {
         const batter = bat.get(e.batter) ?? {name:e.batter,runs:0,balls:0,fours:0,sixes:0};
         batter.runs += e.batRuns;
@@ -10,6 +17,9 @@ export function scorecard(events) {
         if (e.outcome==='FOUR') batter.fours++;
         if (e.wicket) batter.out = true;
         bat.set(e.batter,batter);
+        if(!e.score.inningsEnded&&e.score.wickets<10){
+            for(const id of [e.score.striker,e.score.partner])addBatter(e.score.team+' #'+id);
+        }
         const bowler = bowl.get(e.bowler) ?? {name:e.bowler,runs:0,balls:0,wickets:0};
         bowler.balls += Number(e.legal);
         bowler.runs += e.runs;
@@ -24,12 +34,6 @@ export function scorecard(events) {
         partnershipBalls = e.wicket ? 0 : partnershipBalls+Number(e.legal);
     }
     const s = events.at(-1)?.score;
-    if (s && s.wickets<10) {
-        for (const id of [s.striker,s.partner]) {
-            const name=s.team+' #'+id;
-            if(!bat.has(name)) bat.set(name,{name,runs:0,balls:0,fours:0,sixes:0});
-        }
-    }
     const required = s?.target && !s.inningsEnded ? ((s.target-s.runs)*6/(60-s.legalBalls)).toFixed(2) : null;
     return {bat:[...bat.values()],bowl:[...bowl.values()],overs:[...overs.values()],partnership,partnershipBalls,required};
 }
@@ -48,4 +52,20 @@ export function highlights(events) {
         stats.bat.reduce((n,b)=>n+b.sixes,0)+' sixes and '+stats.bat.reduce((n,b)=>n+b.fours,0)+' fours.',
         s.team+' finished on '+s.runs+'/'+s.wickets+' in '+s.overs+' overs.'
     ];
+}
+
+
+// Reconcile initial HTTP history with live deliveries by their durable IDs.
+export function mergeGameBalls(gameId,...logs){
+    const bySeq=new Map();
+    for(const log of logs) for(const ball of log) if(ball.gameId===gameId)bySeq.set(ball.seq,ball);
+    return [...bySeq.values()].sort((a,b)=>a.seq-b.seq);
+}
+
+export function inningsScorecards(events){
+    return [1,2].map(innings=>{
+        const balls=events.filter(ball=>ball.innings===innings);
+        const score=balls.at(-1)?.score;
+        return {innings,balls,score,card:score?scorecard(balls):null};
+    });
 }
