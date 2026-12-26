@@ -6,6 +6,28 @@ jobs:
   build-and-test:
     runs-on: ubuntu-latest
     timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: krikbuzz_test
+          POSTGRES_PASSWORD: krikbuzz-test-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7.2
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -23,3 +45,8 @@ jobs:
           trap 'kill "$pid" || true' EXIT
           curl --fail --retry 15 --retry-connrefused --retry-delay 1 http://localhost:7001/api/health
           node server/scripts/verify-live.mjs http://localhost:7001 4
+      - name: Verify two Redis gateways with disposable services
+        env:
+          REDIS_TEST_DATABASE_URL: postgresql://postgres:krikbuzz-test-only@127.0.0.1:5432/krikbuzz_test
+          REDIS_TEST_URL: redis://127.0.0.1:6379
+        run: node server/scripts/verify-redis.mjs
