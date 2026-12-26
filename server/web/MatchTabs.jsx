@@ -5,36 +5,37 @@ import {mergeGameBalls} from './stats';
 
 // Keep live subscriptions and fan actions attached to demo. Historical tabs
 // read the same database without starting a second simulator or fake fixtures.
-export function useMatchView(balls){
+export function useMatchView(balls,snapshotVersion=0){
     const liveGame=balls.at(-1)?.gameId;
     const [games,setGames]=useState([]);
     const [selectedGame,selectGame]=useState(null);
-    const [history,setHistory]=useState({gameId:null,balls:[],ready:false,error:''});
+    const [history,setHistory]=useState({gameId:null,version:0,balls:[],ready:false,error:''});
     const [retry,setRetry]=useState(0);
     const isLive=selectedGame===null;
     const gameId=selectedGame??liveGame;
+    const version=isLive?snapshotVersion:0;
     useEffect(()=>{
         let active=true;
         api(base+'games').then(data=>{if(active)setGames(data.games)}).catch(()=>{});
         return ()=>{active=false};
-    },[liveGame,retry]);
+    },[liveGame,retry,snapshotVersion]);
     useEffect(()=>{
         if(!gameId)return;
         let active=true;
-        setHistory({gameId,balls:[],ready:false,error:''});
+        setHistory({gameId,version,balls:[],ready:false,error:''});
         api(base+'games/'+gameId+'/balls').then(data=>{
-            if(active)setHistory(old=>({gameId,balls:mergeGameBalls(gameId,data.balls,old.balls),ready:true,error:''}));
+            if(active)setHistory(old=>({gameId,version,balls:mergeGameBalls(gameId,data.balls,old.balls),ready:true,error:''}));
         }).catch(err=>{
             if(active)setHistory(old=>({...old,error:err.message}));
         });
         return ()=>{active=false};
-    },[gameId,retry]);
+    },[gameId,retry,version]);
     // Accumulate every delivery even when a long game exceeds the live cache.
     useEffect(()=>{
         if(!gameId||!isLive)return;
-        setHistory(old=>old.gameId===gameId?{...old,balls:mergeGameBalls(gameId,old.balls,balls)}:old);
-    },[balls,gameId,isLive]);
-    const matching=history.gameId===gameId;
+        setHistory(old=>old.gameId===gameId&&old.version===version?{...old,balls:mergeGameBalls(gameId,old.balls,balls)}:old);
+    },[balls,gameId,isLive,version]);
+    const matching=history.gameId===gameId&&history.version===version;
     const viewBalls=mergeGameBalls(gameId,matching?history.balls:[],isLive?balls:[])
         .filter(ball=>!isLive||ball.seq<=balls.at(-1)?.seq);
     return {games,selectedGame,selectGame,viewBalls,historyReady:matching&&history.ready,

@@ -12,16 +12,25 @@ export function gemini(key, model = 'gemini-3.1-flash-lite') {
         return Number.isSafeInteger(n)&&n>=0?n:fallback;
     };
     const rpm=limit('GEMINI_MAX_RPM',6), rpd=limit('GEMINI_MAX_RPD',100);
+    const reserveRpm=rpm?Math.min(rpm,limit('GEMINI_MODERATION_RESERVE_RPM',2)):0;
+    const reserveRpd=rpd?Math.min(rpd,limit('GEMINI_MODERATION_RESERVE_RPD',30)):0;
     const attempts=[];
 
-    return async (instruction, data) => {
+    return async (instruction, data, channel='background') => {
         const now=Date.now();
-        while(attempts.length && attempts[0]<=now-86400000) attempts.shift();
-        if (now < retryAt || active >= 4) throw Error('AI busy');
-        if ((rpd && attempts.length>=rpd) ||
-            (rpm && attempts.filter(t=>t>now-60000).length>=rpm)) throw Error('AI local quota exhausted');
+        while(attempts.length && attempts[0].time<=now-(rpd?86400000:60000)) attempts.shift();
+        const moderation=channel==='moderation';
+        // Reserve an in-flight slot for chat; the provider-wide 429 cooldown
+        // still applies to every caller, because provider quota is common.
+        if (now < retryAt || active >= (moderation?4:3)) throw Error('AI busy');
+        const minute=attempts.filter(a=>a.time>now-60000);
+        if ((rpd && attempts.length>=rpd) || (rpm && minute.length>=rpm))
+            throw Error('AI local quota exhausted');
+        if (!moderation && ((rpd && attempts.filter(a=>!a.moderation).length>=rpd-reserveRpd) ||
+            (rpm && minute.filter(a=>!a.moderation).length>=rpm-reserveRpm)))
+            throw Error('AI local quota reserved for moderation');
         // Count actual attempts, even failed/aborted requests, conservatively.
-        if (rpm || rpd) attempts.push(now);
+        if (rpm || rpd) attempts.push({time:now,moderation});
         active++;
         try {
             const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' +

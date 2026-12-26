@@ -38,22 +38,37 @@ test('unsupported questions cannot select SQL even if the classifier returns a v
     assert.doesNotMatch(ball.commentary,/BLOCK/);
 });
 
-test('Gemini local rolling caps apply before any provider fetch, shared across caller types',async t=>{
-    const oldRpm=process.env.GEMINI_MAX_RPM, oldRpd=process.env.GEMINI_MAX_RPD;
-    t.after(()=>{
-        oldRpm===undefined?delete process.env.GEMINI_MAX_RPM:process.env.GEMINI_MAX_RPM=oldRpm;
-        oldRpd===undefined?delete process.env.GEMINI_MAX_RPD:process.env.GEMINI_MAX_RPD=oldRpd;
-    });
+test('Gemini caps reserve moderation requests and still enforce total minute/day budgets',async t=>{
+    const env={GEMINI_MAX_RPM:'3',GEMINI_MAX_RPD:'5',GEMINI_MODERATION_RESERVE_RPM:'1',GEMINI_MODERATION_RESERVE_RPD:'2'};
+    const previous=Object.fromEntries(Object.keys(env).map(k=>[k,process.env[k]]));
+    Object.assign(process.env,env);
+    t.after(()=>{for(const [k,v] of Object.entries(previous)){if(v===undefined)delete process.env[k];else process.env[k]=v}});
     t.mock.method(Date,'now',()=>1_000_000);
-    process.env.GEMINI_MAX_RPM='2';process.env.GEMINI_MAX_RPD='3';
     const model=gemini('test-key','test-model');
     const mock=t.mock.method(globalThis,'fetch',async()=>Response.json({candidates:[{content:{parts:[{text:'OK'}]}}]}));
-    await model('moderation',{text:'good'});
     await model('commentary',{});
-    await assert.rejects(model('question',{}),/local quota/);
+    await model('question',{},'ask');
+    await assert.rejects(model('question',{},'ask'),/reserved for moderation/);
     assert.equal(mock.mock.callCount(),2);
+    await model('moderation',{text:'good'},'moderation');
+    await assert.rejects(model('moderation',{text:'good'},'moderation'),/quota exhausted/);
     Date.now.mock.mockImplementation(()=>1_061_000);
     await model('summary',{});
-    await assert.rejects(model('question',{}),/local quota/);
-    assert.equal(mock.mock.callCount(),3);
+    await assert.rejects(model('question',{},'ask'),/reserved for moderation/);
+    await model('moderation',{text:'good'},'moderation');
+    await assert.rejects(model('moderation',{text:'good'},'moderation'),/quota exhausted/);
+    assert.equal(mock.mock.callCount(),5);
+});
+
+test('three background requests cannot block moderation’s reserved concurrent slot',async t=>{
+    const pending=[];
+    const mock=t.mock.method(globalThis,'fetch',()=>new Promise(resolve=>pending.push(resolve)));
+    const ai=gemini('test-key','test-model');
+    const requests=[ai('background',{}),ai('question',{},'ask'),ai('background',{})];
+    await assert.rejects(ai('background',{}),/busy/);
+    requests.push(ai('moderation',{},'moderation'));
+    await assert.rejects(ai('moderation',{},'moderation'),/busy/);
+    for(const p of pending)p(Response.json({candidates:[{content:{parts:[{text:'OK'}]}}]}));
+    await Promise.all(requests);
+    assert.equal(mock.mock.callCount(),4);
 });

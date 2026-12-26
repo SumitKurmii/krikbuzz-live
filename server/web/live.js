@@ -1,4 +1,5 @@
 import {useState,useEffect} from 'react';
+import {WINDOW,restoreBuffer,snapshotBuffer,applyReplay,caughtUp} from './replayBuffer';
 
 export const base='/api/matches/demo/';
 export const read = key => {
@@ -27,14 +28,17 @@ export async function api(url,body) {
 }
 
 export function useLive(){
-    const [balls,setBalls]=useState(()=>read('score')||[]);
+    const [initial]=useState(()=>restoreBuffer(read('live-replay-v1'),read('score')));
+    const [balls,setBalls]=useState(initial.log);
+    const [snapshotVersion,setSnapshotVersion]=useState(0);
     const [chat,setChat]=useState([]),[board,setBoard]=useState([]);
     const [summary,update]=useState(()=>read('summary'));
     const [status,setStatus]=useState('Connecting');
     useEffect(()=>{
-        let socket, timer, watchdog, stopped=false;
-        let log=balls;
-        let last=log.at(-1)?.seq;
+        let socket,timer,watchdog,stopped=false;
+        let target=initial.log.at(-1)?.seq??0;
+        let buffer={...initial};
+        let lastCheckpoint=buffer.cursor;
         const accept=next=>{
             if(next && next.seq>=(read('summary')?.seq??0)){
                 save('summary',next);
@@ -44,13 +48,23 @@ export function useLive(){
         const add=messages=>setChat(old=>Array.from(
             new Map([...old,...messages].map(m=>[m.id,m])).values()
         ).sort((a,b)=>a.id-b.id).slice(-50));
+        // Store the cursor and snapshot together. A reload during replay
+        // resumes from the last processed event, never from the snapshot.
+        const checkpoint=()=>{
+            try{
+                localStorage.setItem('live-replay-v1',JSON.stringify({balls:buffer.log,cursor:buffer.cursor}));
+                localStorage.removeItem('score'); // migrate the old display-only cache
+            }catch{/* private browsing or quota */}
+            lastCheckpoint=buffer.cursor;
+        };
         const commit=()=>{
-            setBalls(log);
-            save('score',log);
+            setBalls(buffer.log);
+            checkpoint();
         };
         function retry(){
             clearTimeout(watchdog);
-            if(stopped) return;
+            if(stopped)return;
+            checkpoint();
             setStatus(navigator.onLine?'Reconnecting':'Offline');
             clearTimeout(timer);
             timer=setTimeout(connect,1800);
@@ -58,46 +72,69 @@ export function useLive(){
         async function connect(){
             try{
                 const {matches:[state]}=await api('/api/matches');
-                if(last===undefined || last>state.lastSeq){
-                    const {balls:recent}=await api(base+'balls?since='+Math.max(0,state.lastSeq-150));
-                    log=recent;
-                    last=log.at(-1)?.seq??0;
-                    commit();
-                }
                 if(stopped)return;
-                const url=new URL('/ws?matchId=demo&since='+last,location.href);
+                target=state.lastSeq;
+                const reset=buffer.cursor>target||(buffer.log.at(-1)?.seq??0)>target;
+                const fresh=buffer.cursor===undefined||reset;
+                if(reset){save('summary',null);update(null);}
+                // A long-returning browser should render a current score
+                // promptly, even while the socket replays yesterday's balls.
+                // Only download the latest bounded window, not the entire gap.
+                if(fresh||target-(buffer.log.at(-1)?.seq??0)>WINDOW){
+                    const {balls:recent}=await api(base+'balls?since='+Math.max(0,target-WINDOW));
+                    if(stopped)return;
+                    snapshotBuffer(buffer,recent,fresh);
+                    target=Math.max(target,buffer.log.at(-1)?.seq??0);
+                    commit();
+                    setSnapshotVersion(n=>n+1);
+                }
+                if(!caughtUp(buffer,target))setStatus('Catching up');
+                const url=new URL('/ws?matchId=demo&since='+buffer.cursor,location.href);
                 url.protocol=location.protocol==='https:'?'wss:':'ws:';
-                socket=new WebSocket(url);
+                const ws=new WebSocket(url);
+                socket=ws;
                 const arm=()=>{
                     clearTimeout(watchdog);
-                    watchdog=setTimeout(()=>socket.close(),9500);
+                    watchdog=setTimeout(()=>ws.close(),9500);
                 };
                 arm();
-                socket.onopen=()=>{
-                    setStatus(last>=state.lastSeq?'Live':'Catching up');
+                ws.onopen=()=>{
+                    if(stopped||socket!==ws)return;
+                    setStatus(caughtUp(buffer,target)?'Live':'Catching up');
                     api(base+'summary').then(r=>accept(r.summary)).catch(()=>{});
                     api(base+'chat').then(r=>add(r.messages)).catch(()=>{});
                     api(base+'leaderboard').then(r=>setBoard(r.leaderboard)).catch(()=>{});
                 };
-                socket.onmessage=({data})=>{
+                ws.onmessage=({data})=>{
+                    if(stopped||socket!==ws)return;
                     const msg=JSON.parse(data);
                     if(msg.type==='summary')return accept(msg.summary);
                     if(msg.type==='chat')return add([msg.message]);
                     if(msg.type==='leaderboard')return setBoard(msg.leaderboard);
-                    if(msg.type!=='ball'||msg.seq<=last)return;
-                    if(msg.seq!==last+1)return socket.close();
-                    last=msg.seq;
-                    log=[...log.slice(-149),msg];
+                    if(msg.type!=='ball')return;
+                    const outcome=applyReplay(buffer,msg);
+                    if(outcome==='gap')return ws.close();
+                    if(outcome==='duplicate')return;
                     arm();
-                    if(last>=state.lastSeq){commit();setStatus('Live')}
+                    if(outcome==='display')commit();
+                    else if(buffer.cursor-lastCheckpoint>=WINDOW)checkpoint();
+                    if(caughtUp(buffer,target)){
+                        if(outcome!=='display')checkpoint();
+                        setStatus('Live');
+                    }
                 };
-                socket.onclose=retry;
+                ws.onclose=()=>{if(socket===ws)retry()};
             }catch{retry()}
         }
         const lost=()=>{setStatus('Offline');socket?.close()};
         window.addEventListener('offline',lost);
+        window.addEventListener('pagehide',checkpoint);
         connect();
-        return ()=>{stopped=true;clearTimeout(timer);clearTimeout(watchdog);socket?.close();window.removeEventListener('offline',lost)};
+        return ()=>{
+            stopped=true;checkpoint();clearTimeout(timer);clearTimeout(watchdog);
+            socket?.close();window.removeEventListener('offline',lost);
+            window.removeEventListener('pagehide',checkpoint);
+        };
     },[]);
-    return {balls,chat,board,status,summary};
+    return {balls,chat,board,status,summary,snapshotVersion};
 }

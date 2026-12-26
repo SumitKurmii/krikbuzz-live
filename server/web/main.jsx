@@ -109,8 +109,8 @@ function Chat({chat,user,login}){
 }
 
 function App(){
-    const {balls,chat,board,status,summary}=useLive();
-    const {games,selectedGame,selectGame,viewBalls,historyReady,historyError,retryHistory,isLive}=useMatchView(balls);
+    const {balls,chat,board,status,summary,snapshotVersion}=useLive();
+    const {games,selectedGame,selectGame,viewBalls,historyReady,historyError,retryHistory,isLive}=useMatchView(balls,snapshotVersion);
     const last=balls.at(-1);
     const viewed=viewBalls.at(-1);
     const [tab,setTab]=useState(0),[user,setUser]=useState(read('session')?.user),[modal,show]=useState(false);

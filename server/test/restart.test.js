@@ -37,7 +37,7 @@ test('restart retains fan session, messages, pending pick, points and stream pos
     await start();
     assert.equal((await api(match+'predictions',pick)).status,409);
     assert.equal((await (await api(match+'chat')).json()).messages[0].text,'Hello');
-    assert.equal((await api(match+'chat',{text:'Still here'})).status,200);
+    assert.equal((await api(match+'chat',{text:'Good game!'})).status,200);
     for(let i=2;i<=6;i++)assert.equal((await dot()).seq,i);
     await stop();
     await start();

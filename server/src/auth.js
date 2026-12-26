@@ -1,5 +1,6 @@
 import { randomBytes, scrypt, timingSafeEqual, createHash } from 'node:crypto';
 import { promisify } from 'node:util';
+import {clientKey,makeLimiter} from './rateLimit.js';
 
 const derive = promisify(scrypt);
 const hashToken = token => createHash('sha256').update(token).digest('hex');
@@ -24,8 +25,15 @@ export async function requireUser(req, res, next) {
 export function mountAuth(app, tick) {
     const db = app.locals.db;
     let running = 0;
+    // Shared signup/login limits stop both guessing and account creation abuse.
+    // Count malformed and failed attempts too, before scrypt or database I/O.
+    const fast=makeLimiter({perKey:8,global:80});
+    const slow=makeLimiter({perKey:30,global:600,windowMs:900000});
     function handler(signup) {
         return async (req,res) => {
+            const ip=clientKey(req);
+            if(!fast(ip))return res.status(429).set('Retry-After','60').json({error:'Too many sign-in attempts. Try again shortly.'});
+            if(!slow(ip))return res.status(429).set('Retry-After','900').json({error:'Too many sign-in attempts. Try again in 15 minutes.'});
             const email = normalize(req.body?.email).toLowerCase();
             const name = normalize(req.body?.name);
             const password = req.body?.password;
