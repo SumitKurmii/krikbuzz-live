@@ -5,7 +5,7 @@
 >
 > Public AWS-hosted match centre. No sign-in required to view live scores.
 
-![Krikbuzz Live project banner](docs/assets/krikbuzz-banner.svg)
+[![Krikbuzz Live project banner — open the live app](docs/assets/krikbuzz-banner.svg)](https://krikbuzz-13-239-96-140.sslip.io/)
 
 A mobile-first cricket match centre with continuously simulated matches, real-time WebSocket scores, grounded AI commentary, predictions, and moderated fan chat.
 
