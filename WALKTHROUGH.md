@@ -2,51 +2,28 @@
 
 [Live application](https://krikbuzz-13-239-96-140.sslip.io/) · [Project overview](README.md) · [Engineering notes](docs/ENGINEERING.md)
 
-## Match centre
+## 1. Follow a delivery
 
-| Capability | Implementation |
-| --- | --- |
-| Live scoreboard | A single clock commits each delivery and broadcasts its sequence through WebSockets. |
-| Scorecards and archives | Complete stored game events reconstruct both innings; the live cursor reconciles concurrent updates. |
-| Offline recovery | The service worker caches public assets, and reconnects replay missed deliveries in order. |
-| Fan predictions | Transactional match locks and database uniqueness prevent late or duplicate picks. |
-| AI commentary and Q&A | Gemini selects curated phrases or verified facts. The scoring engine supplies every statistic. |
-| Chat and alerts | Authenticated, moderated chat with per-user limits; time-limited opt-in Web Push alerts. |
+A single timer generates a delivery every 2.5 seconds. The simulator locks the match row in PostgreSQL, applies cricket scoring rules, commits the next sequence and any settled predictions in one transaction, then publishes to connected clients. Redis forwards the committed event to the second gateway. The next match starts at the normal delivery cadence; the result celebration is only a UI presentation.
 
-## Ordered replay example
+## 2. Recover a disconnected fan
 
-If a client loses connectivity after applying sequence 410, the server may commit 411–413 while it is offline. The client reconnects with `since=410`. The hub registers the socket, reads committed deliveries in order, and raises the replay target as newer deliveries arrive. Only then can contiguous live events bypass SQL. The client ignores duplicates and reconnects on gaps.
+A fan who last applied sequence 410 reconnects with `/ws?matchId=demo&since=410`. The gateway reads 411 onward from PostgreSQL in ascending order. If a new delivery arrives during that query, it extends the replay target before switching to live updates. The client suppresses duplicates and retries from its last contiguous sequence on a gap. This is ordered application-level recovery, not exactly-once network delivery.
 
-This provides ordered recovery with duplicate suppression, not exactly-once network delivery.
+## 3. Keep AI grounded
 
-## Design limits
+The engine calculates all runs, wickets, player totals and over statistics. Gemini selects only bounded, curated commentary plans or verified fact identifiers. Each delivery renders those plans against its own event state. Unsupported questions are refused; arbitrary model text cannot invent statistics. The AI work is asynchronous and cached, with rate budgets and deterministic fallbacks. Chat moderation is fail-closed when the provider is unavailable, except for explicitly safe predefined phrases.
 
-- The service can run one simulator with one or two WebSocket gateways. The optional [Redis transport](docs/REDIS.md) distributes committed events; API traffic remains on the primary for quota and rate-limit consistency.
-- Gemini responses have constrained selection and deterministic fallbacks. Unsupported questions are refused, rather than answered from unrelated data.
-- The leaderboard is cumulative across simulated games. Unfinished overs are void.
-- Web Push requires browser permission, a working service worker and HTTPS. Push delivery is best effort.
+## 4. Protect fan interactions
 
-## Scaling plan
+Signup creates a fan with a salted password hash; bearer tokens identify persisted sessions. Only the server can authorize admin simulation. Predictions are uniquely keyed per fan/game/innings/over, lock when the first delivery starts the over (including illegal balls), and settle in the delivery transaction. Chat has a per-fan rate limit and moderation before storage and broadcast.
 
-At 100,000 connected fans, a 1 KB message every 2.5 seconds represents roughly 40 MB/s before protocol overhead. Scale the existing single authoritative clock and optional Redis fan-out further with distributed WebSocket gateways and a transactional outbox. Keep PostgreSQL as the replay source. Benchmark connection counts, pending buffers, latency and reconnect storms. This is a design proposal, not a tested capacity claim.
+## 5. Scale without inventing capacity
 
-## Deployment and updates
+At 100,000 connected fans, a 1 KB event every 2.5 seconds represents about 40 MB/s of payload before protocol overhead. The likely first bottlenecks are gateway bandwidth, socket buffers and reconnect bursts. The deployed two-gateway design distributes clients while a single simulator retains authority. A larger installation needs independently scaled gateways, a durable transactional outbox, shared rate limits, and measured reconnect-storm and capacity tests.
 
-Production runs on AWS EC2 with persistent PostgreSQL, Nginx, HTTPS and systemd. The `main` branch is the submission branch.
+## 6. Reproduce the review
 
-Review changes before updating and preserve the existing environment and database. Never run a second simulator against production data.
+The public deployment runs on AWS EC2 with HTTPS/Nginx, systemd, native PostgreSQL and Redis. Use the [reviewer quick start](README.md#reviewer-quick-start) or the [local and API test instructions](docs/ENGINEERING.md). CI covers the contract, database restart, two gateways and reconnection with disposable services. No production admin credentials or database access are needed to evaluate the public demo.
 
-```bash
-cd ~/krikbuzz-live
-git status --short
-git fetch origin
-git diff --stat HEAD origin/main
-git switch main
-git pull --ff-only origin main
-npm run build
-sudo systemctl restart krikbuzz
-sudo systemctl is-active krikbuzz
-curl --retry 8 --retry-connrefused --retry-delay 2 -fsS https://krikbuzz-13-239-96-140.sslip.io/api/health
-```
-
-Verify the advancing score, retained user data and WebSocket recovery. Run automated tests only against disposable test databases. Keep a known-good commit and database backup for rollback.
+[Current CI results](https://github.com/SumitKurmii/krikbuzz-live/actions) · [Redis topology and test methodology](docs/REDIS.md)

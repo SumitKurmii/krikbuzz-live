@@ -1,9 +1,18 @@
 import { predictionWindow, settle } from './predictions.js';
 import { beforeNextBall, delivery } from './engine/scoring.js';
 import { generateBall } from './engine/simulator.js';
-import { MATCH_BREAK_MS,playerOfMatch } from './completion.js';
+import { playerOfMatch } from './completion.js';
 
 export const INTERVAL = 2500;
+
+// A completed game is followed by the next game at the normal delivery cadence.
+// Clamp legacy persisted 30-second holds on upgrade; historical events stay intact.
+export function nextBallDue({state,next_due_ms}) {
+    const due=Number(next_due_ms);
+    return state.result && Number.isFinite(state.completedAtMs)
+        ? Math.min(due,state.completedAtMs+INTERVAL)
+        : due;
+}
 
 export async function readMatch(db, lock = false) {
     const sql = "SELECT state, next_due_ms FROM matches WHERE id = 'demo'";
@@ -24,9 +33,8 @@ export function writeBall(db, { force = false, draw = generateBall, annotate, cl
     return db.transaction(async tx => {
         const { state, next_due_ms } = await readMatch(tx, true);
         const now = clock();
-        // Force can skip ordinary pacing but cannot truncate a committed match break.
-        if (state.result && Number(state.nextGameAtMs)>now) return null;
-        if (!force && Number(next_due_ms) > now) return null;
+        // Even an admin write preserves the normal interval at a game boundary.
+        if ((!force || state.result) && nextBallDue({state,next_due_ms}) > now) return null;
         const next = beforeNextBall(state);
         if (!state.seq || (state.inningsEnded && state.innings===2)) {next.roster='t10-2025';next.bowlerPoolVersion=2;}
         let ball = draw();
@@ -35,7 +43,7 @@ export function writeBall(db, { force = false, draw = generateBall, annotate, cl
         if(event.score.result){
             const {rows}=await tx.query("SELECT event FROM balls WHERE match_id=$1 AND game_id=$2 ORDER BY seq",[event.matchId,event.gameId]);
             event.score.completedAtMs=now;
-            event.score.nextGameAtMs=now+MATCH_BREAK_MS;
+            event.score.nextGameAtMs=now+INTERVAL;
             event.score.playerOfMatch=playerOfMatch([...rows.map(row=>row.event),event]);
         }
         annotate?.(event);

@@ -1,6 +1,6 @@
 # Engineering notes
 
-Technical reference for [Krikbuzz Live](../README.md). The public submission runs from `main` on AWS EC2 with persistent PostgreSQL. The match is a continuous simulation with fictional squads; this project is not affiliated with a live cricket data provider.
+Technical reference for [Krikbuzz Live](../README.md). The public submission runs from `main` on AWS EC2 with persistent PostgreSQL. Both live streams are simulations using real-world lineups; earlier T10 archives retain fictional names. This project is not a live cricket data provider.
 
 [Walkthrough and deployment guide](../WALKTHROUGH.md)
 
@@ -41,13 +41,13 @@ curl http://localhost:7001/api/matches
 node scripts/verify-live.mjs http://localhost:7001 30
 ```
 
-The last command opens 50 sockets against your own running service, checks 30 live deliveries per client, disconnects and compares replay with HTTP history. It estimates latency using the server clock. Repeat with your own deployed origin before submission. Local timing cannot establish public latency.
+The last command opens 50 sockets against your own running service, checks 30 live deliveries per client, disconnects and compares replay with HTTP history. It estimates latency using the server clock. The script also accepts the public origin for live verification. Local timing cannot establish public latency.
 
 ## Follow one delivery
 
 1. server.js schedules a tick every 2.5 seconds. src/match.js locks the demo row with SELECT FOR UPDATE. A second timer must wait, then check when the next ball is due.
-2. src/engine/simulator.js draws a weighted outcome. src/engine/scoring.js computes a new state. Six legal balls make an over. For 1, wide, 4, dot, bowled, no-ball, 2, 1 the result is 10/1, 1.0 overs, 2 extras and seq 8. Run rate uses runs times six divided by legal balls. A no-ball gives a free hit, and this simulator models only bowled wickets. Player names are synthetic.
-3. The transaction stores the event, settles completed picks and updates the scoreboard. A failed transaction rolls everything back. The server publishes only after commit. A new game resets innings scores and increments gameId. The sequence keeps increasing.
+2. src/engine/simulator.js draws a weighted outcome. src/engine/scoring.js computes a new state. Six legal balls make an over. For 1, wide, 4, dot, bowled, no-ball, 2, 1 the result is 10/1, 1.0 overs, 2 extras and seq 8. Run rate uses runs times six divided by legal balls. A no-ball gives a free hit, and this simulator models only bowled wickets. Stable player IDs map to the selected simulated lineup.
+3. The transaction stores the event, settles completed picks and updates the scoreboard. A failed transaction rolls everything back. The server publishes only after commit. A new game resets innings scores and increments gameId. The sequence keeps increasing, including at the 2.5-second game boundary; the previous-game UI card and confetti do not delay the server.
 4. src/stream.js serializes the live event once and sends it to open clients. Sending still costs one write per client.
 
 ## Recover a disconnected fan
@@ -76,20 +76,14 @@ At 100,000 fans, measure network throughput, socket buffers and event-loop delay
 
 - POST /api/matches/demo/chat with a bearer token and {"text":"Good over!"}. GET the same URL for the latest 50 messages. The server checks moderation before storing anything. It locks the user row for the final count and insert, then publishes after commit. Abuse returns 422, excess messages return 429 and moderation errors with a configured provider return 503. Incoming raw WebSocket messages cannot bypass the API.
 - POST /api/matches/demo/ask with {"question":"Who is the top scorer?"} or {"question":"Both innings score?","gameId":12}. Common questions and player/over facts are computed locally. Gemini selects only verified fact IDs for other relevant match questions; no raw generated claims are inserted into an answer. Snapshot-scoped cache deduplicates repeated questions. A sequence cutoff keeps the statistics consistent. Batting totals exclude extras. Unsupported questions are refused rather than hallucinated.
-- For Gemini, set GEMINI_API_KEY in the server environment, optionally overriding GEMINI_MODEL. Never put the key in the React app or commit .env. Model calls send a question, chat text, delivery outcome or a list of computed innings facts. Use synthetic test data. Check your project's model access and quotas in AI Studio before public testing. The process-local rolling caps (GEMINI_MAX_RPM=6 and GEMINI_MAX_RPD=100 by default) cover all provider attempts; 0 disables the corresponding cap. Two requests/minute and thirty/day are reserved for chat moderation by default. Login, signup and Ask are rate-limited; deterministic match questions avoid AI calls. Automatic recaps have a separate 12/day sub-budget (GEMINI_RECAP_MAX_RPD, 0 disables AI recaps). These settings are application safeguards, not Google's actual limits, and restart resets counters. Core scoring/commentary/recaps use deterministic fallbacks. If AI moderation is unavailable, arbitrary chat is rejected. A fixed list of explicitly safe, exact-match cheers is available as a fallback; the keyword filter still applies.
+- For Gemini, set GEMINI_API_KEY in the server environment, optionally overriding GEMINI_MODEL. Never put the key in the React app or commit .env. Model calls send a question, chat text, delivery outcome or a list of computed innings facts. Use synthetic test data. The public deployment configures Gemini on the server; model availability and quota can vary. The process-local rolling caps (GEMINI_MAX_RPM=6 and GEMINI_MAX_RPD=100 by default) cover all provider attempts; 0 disables the corresponding cap. Two requests/minute and thirty/day are reserved for chat moderation by default. Login, signup and Ask are rate-limited; deterministic match questions avoid AI calls. Automatic recaps have a separate 12/day sub-budget (GEMINI_RECAP_MAX_RPD, 0 disables AI recaps). These settings are application safeguards, not Google's actual limits, and restart resets counters. Core scoring/commentary/recaps use deterministic fallbacks. If AI moderation is unavailable, arbitrary chat is rejected. A fixed list of explicitly safe, exact-match cheers is available as a fallback; the keyword filter still applies.
 - A call every 2.5 seconds would consume 34,560 requests a day. Commentary Studio asks Gemini to arrange batches of verified phrases per outcome. Inspect commentarySource and studio on each delivery. The model selects the composition, and the engine supplies all names, results and statistics.
 - Without a key the local demo uses a keyword filter, deterministic match questions and factual delivery templates. These fallbacks do not verify live Gemini behavior. The automated provider test mocks HTTP. For live testing try friendly chat, an indirect insult, a top scorer question and repeated ball outcomes. Verify HTTP status codes and the source field.
 - The offline scorecard keeps up to 150 recent live deliveries on the device. Returning visitors see a bounded recent snapshot immediately, while the WebSocket independently replays every missed sequence from its saved cursor. Fetching complete innings and recent archived matches requires connectivity. The service worker caches public assets only. Load once online via HTTPS or localhost, wait for a score, switch offline and reload. Recent data displays with an offline indicator until the socket catches up. Voice questions use browser speech recognition where available and require microphone permission.
 
-## Legacy Render preview (not the submission deployment)
-
-The current deployment runs on AWS EC2. If reproducing the earlier Render preview, use the repository root. Run npm ci --include=dev && npm run build, then npm start. The root scripts install the nested server dependencies and build the client. Use a persistent PostgreSQL database and an always-running Node host with WebSocket upgrades. Verify /api/health and run the 50-client script on the public origin. Test on a real phone, check Gemini availability, and test the simulation overnight before submission.
-
 AI assisted with implementation, testing and documentation. Core implementation files are src/engine/scoring.js, src/match.js, src/stream.js and web/live.js. Automated tests cover failure cases. See [Redis fan-out](REDIS.md) for the optional two-gateway topology.
 
-## Previous Render preview and match centre details
-
-The earlier free Render preview uses a loopback-only native PostgreSQL cluster when DATABASE_URL is absent to stay within the memory limit. Local development still defaults to PGlite. That preview could sleep and lose data after a restart; the current AWS deployment uses persistent PostgreSQL. Use a test account. Configure external PostgreSQL and an always-on host before relying on continuous delivery.
+## Scorecards, alerts and innings summaries
 
 Open Scorecard for both innings: batting, bowling, partnerships, required rate and the over chart. The browser retrieves the complete selected game history, then reconciles live deliveries by sequence. Sign in and use the bell to opt in to ten minutes of wicket alerts. The browser must support Web Push over HTTPS. One active subscription is stored per fan. The server generates a VAPID key pair on first use and stores it in PostgreSQL. No extra key file is needed. Expired subscriptions are cleared on the next wicket. Alerts are best effort.
 
@@ -98,7 +92,7 @@ After the last ball of an innings, the server ranks precomputed facts asynchrono
 ## Match tools
 
 - The chase estimate simulates 2,000 finishes using the same outcome weights, target, free hit, wickets and legal balls. A fixed seed gives devices the same estimate. A tie counts as an unsuccessful chase. This is an estimate for the simulator only.
-- Five commentary channels use original lines and verified match data. The UI resolves stable player IDs to fictional names, including in answers and highlights.
+- Five commentary channels use original lines and verified match data. The UI resolves stable player IDs against the selected lineup, including in answers and highlights.
 - Night mode and language preference persist locally. Boundary and wicket animations respect reduced-motion settings.
 
 ## Verification
@@ -145,3 +139,7 @@ The replay, innings-comparison and win-chance panels share the selected game's e
 The innings worm uses cumulative score and legal overs; illegal deliveries may increase the score without advancing horizontally. The chase chart is available only after the second innings begins. It samples completed overs and the latest recorded delivery (at most eleven points in T10), applying the same 2,000 deterministic finish simulations used by the existing chase estimator. A tie is not a successful chase. The charts are illustrative model estimates, not betting odds or observations from a real cricket feed.
 
 No new model requests, Redis keys or API endpoints are needed. The browser uses the match view's existing single-game history; reconnect still uses bounded latest-ball display and ordered replay with an independent cursor. Test cases check extras, innings separation, over sampling, terminal chase estimates and replay cursor selection.
+
+## Simulation scope and match completion
+
+The required `demo` T10 uses a persisted 2.5-second clock, including across game boundaries. The match-end award is derived from batting runs plus 20 points per wicket; the previous-result presentation can remain visible for 30 seconds without delaying subsequent deliveries. A separate `odi-demo` uses a deterministic seed and public UTC clock, with its independent schedule and HTTP polling. The two streams isolate scores, chat and predictions; ODI predictions are practice points, not a competitive market. Both scores are simulations, not historical match data.

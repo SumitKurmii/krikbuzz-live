@@ -1,7 +1,5 @@
 // Deterministic award from the actual simulated deliveries, not an LLM.
 // 1 point per batting run + 20 per wicket (all simulator wickets are bowled).
-export const MATCH_BREAK_MS=30000;
-
 export function playerOfMatch(balls){
     const stats=new Map();
     function row(player){

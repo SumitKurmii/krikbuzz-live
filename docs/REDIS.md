@@ -1,6 +1,6 @@
 # Redis fan-out: two WebSocket gateways
 
-Krikbuzz supports an optional Redis Pub/Sub transport between independent Node processes backed by **one persistent PostgreSQL database**. Redis is not the authoritative match store. Every ball is committed to PostgreSQL before a notification is sent.
+The public Krikbuzz deployment uses Redis Pub/Sub transport between independent Node processes backed by **one persistent PostgreSQL database**. Redis is not the authoritative match store. Every ball is committed to PostgreSQL before a notification is sent.
 
 ```mermaid
 flowchart LR
@@ -33,13 +33,13 @@ node scripts/verify-redis.mjs
 
 ## Local verification result
 
-December 26, 2026: two independent Node processes (one clock), native PostgreSQL and a real Redis 7.2.10 instance. The load script observed 300/300 ordered deliveries across 50 concurrent clients at sequences 5–10, maximum local latency 358 ms. Chat reached both gateways and a reconnect on the other gateway replayed its missed sequence. This is a local result, not a public AWS or 100,000-client capacity claim.
+December 26, 2026: two independent Node processes (one clock), native PostgreSQL and a real Redis 7.2.10 instance. The load script observed 300/300 ordered deliveries across 50 concurrent clients at sequences 5–10, maximum local latency 358 ms. Chat reached both gateways and a reconnect on the other gateway replayed its missed sequence. The Dec 26 CI run independently passed 300/300 deliveries and cross-gateway chat/replay with 50 clients and a maximum observed local latency of 36 ms. These are local/CI results, not public AWS or 100,000-client capacity claims.
 
-## Deployment topology (optional)
+## Public deployment topology
 
-Use `REDIS_URL=redis://127.0.0.1:6379` and the same `DATABASE_URL` / `REDIS_CHANNEL` on both systemd services. Primary service listens privately at 7001 with the simulator on; secondary listens privately at 7002 with `SIMULATOR_ENABLED=false`. Use `HOST=127.0.0.1` on both. Keep the Redis port private and use an authenticated/private Redis connection if remote.
+The two systemd services share a local, private Redis connection, PostgreSQL database and channel. The sample configuration illustrates the topology without credentials. Primary service listens privately at 7001 with the simulator on; secondary listens privately at 7002 with `SIMULATOR_ENABLED=false`. Use `HOST=127.0.0.1` on both. Keep the Redis port private and use an authenticated/private Redis connection if remote.
 
-Example Nginx configuration (merge into the existing HTTPS configuration, retaining TLS settings):
+The WebSocket routing pattern (TLS configuration omitted):
 
 ```nginx
 upstream krikbuzz_websockets {
@@ -64,4 +64,4 @@ location / {
 }
 ```
 
-Do not change production until both services return health OK and `nginx -t` succeeds. PostgreSQL holds all durable records. Redis Pub/Sub does not provide durable delivery; Redis Streams or a transactional outbox would improve notification durability at larger scale.
+Each service exposes a health endpoint; Nginx proxies public HTTPS and WebSocket upgrades. PostgreSQL holds all durable records. Redis Pub/Sub does not provide durable delivery; Redis Streams or a transactional outbox would improve notification durability at larger scale.

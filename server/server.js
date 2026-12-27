@@ -2,7 +2,7 @@ import { gemini } from './src/ai.js';
 import 'dotenv/config';
 import { openDatabase } from './src/database.js';
 import { createApp } from './src/app.js';
-import { INTERVAL, readMatch } from './src/match.js';
+import { INTERVAL, readMatch, nextBallDue } from './src/match.js';
 import { openRedisBus } from './src/redisBus.js';
 
 const db = process.env.RENDER === 'true' && !process.env.DATABASE_URL
@@ -27,7 +27,7 @@ async function simulate() {
     let delay = 250;
     try {
         const event = await tick();
-        const due = event ? event.createdAtMs + INTERVAL : Number((await readMatch(db)).next_due_ms);
+        const due = event ? event.createdAtMs + INTERVAL : nextBallDue(await readMatch(db));
         delay = Math.max(1, Math.min(INTERVAL, due - Date.now()));
     } catch (err) {
         console.error('Delivery failed, retrying', err.message);
