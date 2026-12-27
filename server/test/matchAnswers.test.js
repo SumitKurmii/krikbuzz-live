@@ -45,3 +45,42 @@ test('grounded Q&A covers both innings, selected historical games, player names,
     assert.match(await ask('Score?'),/India · Innings 1 — 6\/0/);
     assert.equal(await ask('Score?',99),'That match is unavailable.');
 });
+
+test('match-wide leaders, external-stat refusal and batting figures agree with the scorecard',async()=>{
+    let state={...newMatch(),roster:'t10-2025'},events=[],modelCalls=0;
+    const tick=(type,runs)=>{const e=delivery(state,{type,runs},Date.now());state=e.score;events.push(e);};
+    tick('SIX',6);tick('FOUR',4);tick('NO_BALL',1);tick('WIDE',1);
+    // Finish 60 legal balls; India's first batter has ten runs.
+    for(let n=2;n<60;n++)tick('DOT',0);
+    tick('SIX',6);
+    const db={query:async(sql,args)=>{
+        if(sql.includes('FROM matches'))return {rows:[{state}]};
+        if(sql.includes('DESC LIMIT'))return {rows:events.filter(e=>e.gameId===args[0]).slice(-1).map(event=>({event}))};
+        return {rows:events.filter(e=>e.gameId===args[0]&&e.seq<=args[1]).map(event=>({event}))};
+    }};
+    const ask=createMatchAnswer(db,async()=>{modelCalls++;return '["top_match"]'});
+    assert.equal(await ask('Who is the top scorer?'),'Abhishek Sharma leads with 10 runs.');
+    assert.equal(await ask('Australia top scorer?'),'Mitch Marsh leads with 6 runs.');
+    assert.equal(await ask('Top scorer in the current innings?'),'Mitch Marsh leads with 6 runs.');
+    assert.match(await ask('Both innings top scorer?'),/Abhishek Sharma leads with 10 runs\.\nMitch Marsh leads with 6 runs/);
+    const {scorecard}=await import('../web/stats.js');
+    const first=events.filter(b=>b.innings===1);
+    const row=scorecard(first).bat.find(b=>b.name==='India #1');
+    const faced=first.filter(b=>b.batter===row.name&&b.outcome!=='WIDE').length;
+    assert.equal(row.balls,faced);
+    assert.equal(row.balls,first.filter(b=>b.batter===row.name&&b.legal).length+1);
+    const answer=await ask("What is Abhishek Sharma's strike rate?");
+    assert.ok(answer.includes(row.runs+' runs from '+row.balls+' balls'));
+    assert.ok(answer.includes('strike rate '+(100*row.runs/row.balls).toFixed(2)));
+    for(const question of ['How many runs did Abhishek Sharma score in the IPL?',
+        'Abhishek Sharma runs in Big Bash?', 'Abhishek Sharma runs in a different tournament?',
+        'Who was the top scorer in the 2011 World Cup?','Abhishek Sharma runs against Pakistan?']){
+        assert.match(await ask(question),/only answer questions supported/);
+    }
+    tick('FOUR',4);
+    assert.match(await ask('Top scorer?'),/Abhishek Sharma and Mitch Marsh are tied on 10 runs/);
+    tick('RUN',2);
+    assert.equal(await ask('Top scorer overall?'),'Mitch Marsh leads with 12 runs.');
+    assert.equal(await ask('Top scorer in the first innings?'),'Abhishek Sharma leads with 10 runs.');
+    assert.equal(modelCalls,0);
+});

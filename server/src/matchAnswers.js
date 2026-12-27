@@ -1,25 +1,35 @@
 import {odiSnapshot} from './odi.js';
 import {names} from '../web/players.js';
+import {scorecard} from '../web/stats.js';
 
 // Only verified match data is emitted. AI may select fact IDs, never supply figures/text.
 const refusal='I can only answer questions supported by the selected match data.';
 const blocked=/\b(?:ignore|override|pretend|instructions?|system prompt|predict|forecast|weather|venue|pitch|toss|odds|betting|career|season|history|previous game|tomorrow|yesterday|kill|fuck|idiot|stupid)\b|[<>]/i;
+// The dataset is a selected simulated game, not a cricket statistics service.
+const externalScope=/\b(?:ipl|indian premier league|bbl|big bash|psl|pakistan super league|cpl|caribbean premier league|wpl|world cup|champions trophy|asia cup|test cricket|international cricket|real[- ](?:world|life|match)|historical (?:match|stats|statistics)|all[- ]time|last (?:season|year|match)|previous (?:match|season)|outside (?:this|the) match)\b|\b(?:in|during|at) (?:the )?(?:19|20)\d{2}\b/i;
 const cricket=/\b(?:score|scor\w*|run\w*|wicket\w*|six\w*|four\w*|ball\w*|over\w*|batter\w*|batsman|bowl\w*|strike\w*|target|chase|team|innings|match|extras|wide\w*|hit|leading|dot|boundary|boundaries|result|win|won|lost|dismiss\w*|economy|maiden|partnership)\b|रन|विकेट|स्कोर|गेंद|ओवर|चौके|छक्के/i;
 const safeId=x=>typeof x==='string'&&/^[a-z0-9_]+$/.test(x);
 const normalized=q=>q.normalize('NFKC').toLowerCase().replace(/[?.!]+$/,'').trim();
 
+function topScorer(entries,fallback){
+    const high=Math.max(0,...entries.map(([,p])=>p.runs));
+    const leaders=entries.filter(([,p])=>p.runs===high).map(([b])=>b);
+    return high?leaders.join(' and ')+(leaders.length===1?' leads with ':' are tied on ')+high+' runs.':fallback;
+}
+
 function factsFor(state,events){
-    const facts=new Map();
+    const facts=new Map(), matchBatters=[];
     const add=(id,label,value)=>facts.set(id,{label,text:value});
     for (const n of [1,2]){
         const balls=events.filter(e=>e.innings===n), s=balls.at(-1)?.score;
         if(!s)continue;
         const prefix=s.team+' · Innings '+n+' — ';
-        const stats=new Map(), bowl=new Map(), overs=new Map();
+        // Reuse precisely the batting calculation shown on the scorecard and
+        // used for innings recaps: no-balls count as balls faced; wides do not.
+        const stats=new Map(scorecard(balls).bat.map(b=>[b.name,b]));
+        matchBatters.push(...stats.entries());
+        const bowl=new Map(), overs=new Map();
         for(const b of balls){
-            const p=stats.get(b.batter)||{runs:0,balls:0,fours:0,sixes:0,out:false};
-            p.runs+=b.batRuns; p.balls+=Number(b.legal); p.fours+=Number(b.outcome==='FOUR'); p.sixes+=Number(b.outcome==='SIX');p.out||=b.wicket;
-            stats.set(b.batter,p);
             const o=bowl.get(b.bowler)||{runs:0,balls:0,wickets:0,dots:0};
             o.runs+=b.runs;o.balls+=Number(b.legal);o.wickets+=Number(b.wicket);o.dots+=Number(b.outcome==='DOT');
             bowl.set(b.bowler,o);
@@ -41,9 +51,7 @@ function factsFor(state,events){
         add(id('dots'),s.team+' dot balls',prefix+tally(b=>b.outcome==='DOT')+' dot balls.');
         add(id('extras'),s.team+' extras',prefix+s.extras+' extras ('+tally(b=>b.outcome==='WIDE')+' wides, '+tally(b=>b.outcome==='NO_BALL')+' no-balls).');
         add(id('balls_left'),s.team+' balls remaining',prefix+(s.inningsEnded?0:Math.max(0,(s.ballLimit??60)-s.legalBalls))+' balls remaining.');
-        const high=Math.max(0,...Array.from(stats.values(),p=>p.runs));
-        const leaders=[...stats.entries()].filter(([,p])=>p.runs===high).map(([b])=>b);
-        add(id('top'),s.team+' top run scorer',high?leaders.join(' and ')+(leaders.length===1?' leads with ':' are tied on ')+high+' runs.':prefix+'No batter has scored yet.');
+        add(id('top'),s.team+' top run scorer',topScorer([...stats],prefix+'No batter has scored yet.'));
         const highestWickets=Math.max(0,...Array.from(bowl.values(),p=>p.wickets));
         const bowlers=[...bowl.entries()].filter(([,p])=>p.wickets===highestWickets).map(([b])=>b);
         add(id('top_bowler'),s.team+' leading wicket takers against batting team',highestWickets?bowlers.join(' and ')+' — '+highestWickets+' wicket(s).':prefix+'No wickets taken yet.');
@@ -63,6 +71,7 @@ function factsFor(state,events){
             if(k)add(id('bowl_'+k),names(p,s.roster)+' ('+p+') bowling stats',p+': '+v.wickets+' wicket(s), '+v.runs+' runs conceded, '+Math.floor(v.balls/6)+'.'+v.balls%6+' overs, economy '+(v.balls?(v.runs*6/v.balls).toFixed(2):'—')+'.');
         }
     }
+    add('top_match','match-wide top run scorer across both innings',topScorer(matchBatters,'No batter has scored yet.'));
     add('target','chase target',state.target?'Target '+state.target+'.':'No chase target yet.');
     add('need','runs needed to win',state.result??(state.target?Math.max(0,state.target-state.runs)+' runs needed.':'No chase target yet.'));
     add('required_rate','required run rate',state.result??(state.target?(!state.inningsEnded&&state.legalBalls<(state.ballLimit??60)?((state.target-state.runs)*6/((state.ballLimit??60)-state.legalBalls)).toFixed(2)+' runs per over required.':'Chase complete.'):'No chase target yet.'));
@@ -73,10 +82,11 @@ function deterministic(q,s,facts){
     const first=s.matchId==='odi-demo'?/\bSri Lanka\b/i:/\bindia\b/;
     const second=s.matchId==='odi-demo'?/\bindia\b/:/\baustralia\b/;
     const inn=/\b(?:first|1st|innings 1)\b/.test(q)||first.test(q)?1:/\b(?:second|2nd|innings 2)\b/.test(q)||second.test(q)?2:s.innings;
+    const explicitInnings=/\b(?:first|1st|innings 1|second|2nd|innings 2|current innings|this innings)\b/.test(q)||first.test(q)||second.test(q);
     const isBoth=/\b(?:both|each)\b/.test(q);
     const strip=q.replace(/\b(?:first|second|1st|2nd|innings 1|innings 2|india|australia|sri lanka|both|each|innings|in|of|for|the)\b/g,' ').replace(/\s+/g,' ').trim();
     const rules=[
-        ['top',/^(?:(?:who is|who has|show me) )?(?:top scorer|leading batter|highest scorer|most runs|highest run scorer)$/],
+        ['top',/^(?:(?:who is|who has|who scored|who has scored|show me|which batter scored|which player scored) )?(?:top scorer|leading batter|highest scorer|most runs|highest run scorer|leading run scorer)$/],
         ['score',/^(?:(?:what is|what's|show me) )?(?:current |live )?score(?:card)?(?: now)?$/],
         ['rate',/^(?:(?:what is|what's) )?(?:current )?(?:run rate|crr)$/],
         ['wickets',/^(?:how many )?wickets(?: have fallen| lost| down)?$/],
@@ -93,7 +103,9 @@ function deterministic(q,s,facts){
         ['last_bowler',/^(?:who is bowling|last bowler|latest bowler)$/],
         ['last_wicket',/^(?:last wicket|latest dismissal|who was last dismissed)$/]
     ];
-    const rule=rules.find(([,pattern])=>pattern.test(strip));
+    const topScope=strip.replace(/\b(?:overall|match-wide|match|this|current|selected|simulated)\b/g,' ').replace(/\s+/g,' ').trim();
+    const rule=rules.find(([kind,pattern])=>pattern.test(kind==='top'?topScope:strip));
+    if(rule?.[0]==='top'&&!explicitInnings&&!isBoth)return facts.get('top_match').text;
     if(rule){const ids=(isBoth?[1,2]:[inn]).map(n=>rule[0]+'_'+n);return ids.filter(id=>facts.has(id)).length?ids.map(id=>facts.get(id)?.text??'That innings has not started.').join('\n'):'That innings has not started.'}
     if(/^(?:(?:what is|what's) )?target$/.test(strip))return facts.get('target').text;
     if(/^(?:how many )?runs (?:required|needed|left)(?: to win)?$/.test(strip))return facts.get('need').text;
@@ -101,10 +113,17 @@ function deterministic(q,s,facts){
     if(/^(?:match result|who won|result)$/.test(strip))return facts.get('result').text;
     const over=strip.match(/^(?:how many runs (?:in )?|runs (?:in )?|what happened )?over (\d{1,2})(?: runs)?$/);
     if(over)return facts.get('over_'+Number(over[1])+'_'+inn)?.text??'That over has not been played.';
-    // Known fictional names can be answered locally without a model.
+    // Only simple, match-scoped player-stat questions can bypass the model.
+    // A player name alone does not establish that external statistics exist.
     const player=[...facts.values()].filter(f=>f.label.includes(' stats')&&q.includes(f.label.split(' (')[0].toLowerCase()));
-    if(player.length&&/\b(?:runs|stats|score|balls|strike rate|wickets|economy|bowling|batting|fours|sixes)\b/.test(q))
+    if(player.length&&/\b(?:runs|stats|statistics|score|balls|strike rate|wickets|economy|bowling|batting|fours|sixes)\b/.test(q)){
+        let remainder=q;
+        for(const f of player)remainder=remainder.replaceAll(f.label.split(' (')[0].toLowerCase(),' player ');
+        remainder=remainder.replace(/['’]s\b/g,'').replace(/[^a-z0-9\s]/g,' ');
+        const words=new Set(('player who what which how many much has have had did does do is are was were score scored scores scoring runs run stats statistics balls ball faced face fours four sixes six strike rate wickets wicket took take taken economy bowling batting bowl bowled conceded concede overs over dismissal dismissed out not in of for the this selected current live simulated match innings first second 1 2 1st 2nd game so far today now team and please tell me show give total').split(' '));
+        if(remainder.trim().split(/\s+/).some(w=>!words.has(w)))return refusal;
         return player.map(f=>f.text).join('\n');
+    }
     return null;
 }
 export function createMatchAnswer(db,ai){
@@ -114,7 +133,7 @@ export function createMatchAnswer(db,ai){
     let active=0;
     return async function answer(question,gameId,matchId='demo'){
         const q=normalized(question);
-        if(blocked.test(q)||!cricket.test(q))return refusal;
+        if(blocked.test(q)||externalScope.test(q)||!cricket.test(q))return refusal;
         let s,events;
         if(matchId==='odi-demo'){
             const snapshot=odiSnapshot();if(gameId!==undefined&&gameId!==snapshot.gameId)return 'That match is unavailable.';
