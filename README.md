@@ -11,9 +11,9 @@ A mobile-first cricket match centre with continuously simulated matches, real-ti
 
 **India AI Open · Round 2 · Sumit Kurmi**
 
-[Technical walkthrough](WALKTHROUGH.md) · [Engineering and API reference](docs/ENGINEERING.md) · [Redis topology](docs/REDIS.md) · [CI results](https://github.com/SumitKurmii/krikbuzz-live/actions)
+[Architecture and data model](ARCHITECTURE.md) · [Technical walkthrough](WALKTHROUGH.md) · [Engineering and API reference](docs/ENGINEERING.md) · [Redis topology](docs/REDIS.md) · [CI results](https://github.com/SumitKurmii/krikbuzz-live/actions)
 
-![React](https://img.shields.io/badge/React-19-087ea4?logo=react&logoColor=white) ![Node](https://img.shields.io/badge/Node.js-24-339933?logo=node.js&logoColor=white) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Persistence-4169e1?logo=postgresql&logoColor=white) ![AWS](https://img.shields.io/badge/AWS-EC2-232f3e) ![Tests](https://img.shields.io/badge/Tests-37%20regression%20tests-238636)
+![React](https://img.shields.io/badge/React-19-087ea4?logo=react&logoColor=white) ![Node](https://img.shields.io/badge/Node.js-24-339933?logo=node.js&logoColor=white) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Persistence-4169e1?logo=postgresql&logoColor=white) ![AWS](https://img.shields.io/badge/AWS-EC2-232f3e) ![Tests](https://img.shields.io/badge/Tests-37%20passing-238636)
 
 > All scores are simulated, not a real-world live feed or historical ball-by-ball replay. The primary T10 uses India–Australia lineups; the separate ODI uses India–Sri Lanka 2011 final lineups. Earlier archived T10 games retain their original fictional names.
 
@@ -81,7 +81,7 @@ PostgreSQL is authoritative: each delivery and settled prediction commit atomica
 
 | Check | Result |
 | --- | --- |
-| Automated tests | **37 regression tests**, including scoring, authorization, prediction locking, chat, replay, persistence and completion cadence |
+| Automated tests | **37/37 passed**, including scoring, authorization, prediction locking, chat, replay, persistence and completion cadence |
 | Public WebSocket fan-out (Dec 26) | **3,000/3,000** ordered deliveries to 50 simultaneous clients |
 | Public follow-up (Dec 26) | **600/600** deliveries; estimated p95 118 ms, max 132 ms (113 ms clock uncertainty) |
 | Recovery | Ordered replay, 3,000-ball return and persisted user data across restart verified |
@@ -103,6 +103,23 @@ npm start
 Open http://localhost:7001. Local development uses embedded PostgreSQL-compatible storage, so credentials are not required. In a separate terminal run `npm test`. The [API reference and load verification](docs/ENGINEERING.md) describe how to reproduce the contract tests with disposable data.
 
 Production uses AWS EC2 (Ubuntu), Nginx/TLS, systemd, native PostgreSQL on persistent EBS and two Redis-connected WebSocket gateways. Optional configuration is documented in [server/.env.example](server/.env.example); no production credentials are needed for review.
+
+## Test logins and evaluation
+
+- The public scoreboards and Ask work without authentication. For predictions, chat and wicket alerts, select **Sign in → Sign up** and create a disposable fan account with a unique email address and a password of at least eight characters. No external email-verification step is required. Sign out and log in with the same account to verify persistence.
+- For local evaluation only, example input is name `Reviewer`, email `reviewer@example.invalid`, and a newly chosen test password (not an existing credential). Signup creates the account; this is not a seeded production login.
+- No shared production password, admin account, API key or database credential is published. The disposable test suite verifies both fan and admin authorization, including a fan's 403 and an anonymous caller's 401 on the simulation endpoint.
+
+## AI usage log
+
+| Stage | AI-assisted work | Verification |
+| --- | --- | --- |
+| Development | ChatGPT/Codex assistance with planning, implementation, refactoring, debugging and test drafting | Code reviewed against the brief; isolated scoring, auth, prediction and persistence tests |
+| Reliability and presentation | AI-assisted WebSocket/Redis integration, frontend iteration, documentation and independent review | Public 50-client measurements, replay/Redis integration and CI |
+| Final review | Independent AI review identified incorrect match-wide leaders, scope handling, balls faced, social replay and offline cache gaps; targeted fixes implemented | P0/P1 regression tests; final [37/37 CI result](https://github.com/SumitKurmii/krikbuzz-live/actions/runs/52090782029) |
+| Runtime | Gemini selects valid commentary/fact IDs, ranks innings highlights and moderates chat | Structured validation, numeric facts computed from stored events, bounded requests and deterministic fallbacks |
+
+The runtime sends no API key to the browser. AI-generated work is not a substitute for understanding the implementation; the engineering walkthrough documents the main design decisions and known limitations.
 
 ## Design boundaries
 
