@@ -19,28 +19,36 @@ A mobile-first cricket match centre with continuously simulated matches, real-ti
 3. Create a fan account to predict the next over and send chat messages. Observe locks, scoring and the live leaderboard. Try a match-data question such as “Who is the top scorer?”
 4. Disconnect and reconnect to see ordered recovery. On a supported browser, opt in to wicket notifications or try voice questions.
 
-## Requirement coverage
+## Implemented features
 
-| Requirement | Implementation |
-| --- | --- |
-| M1 — Auth and roles | Salted password hashes, bearer sessions, server-side fan/admin authorization; anonymous/admin-only route checks |
-| M2 — Live feed | Persistent ordered deliveries, legal-ball overs, run rate, both innings scorecards |
-| M3 — Realtime | WebSocket fan-out, PostgreSQL replay from the last sequence; one authoritative clock |
-| M4 — Predictions | Atomic locking and unique picks per over, exact/adjacent bucket scores of 10/3, live leaderboard |
-| M5 — Fan chat | Authenticated per-match messages, 5 per 10 seconds, AI moderation, abuse rejected |
-| M6 — AI | Outcome-specific Gemini-selected commentary plans rendered against each ball, grounded questions from stored facts, nonblocking deterministic fallbacks |
-| M7 — Product quality | Responsive layout, loading/error/offline states, keyboard labels and reduced-motion support |
-| G1 | Redis Pub/Sub across two WebSocket gateways |
-| G2 | Post-innings summary with three highlights |
-| Bonuses | Wicket Web Push, offline scorecard PWA, voice Ask (browser support dependent) |
+The following capabilities are implemented in the live application, not proposed future work. The rubric references indicate which evaluation criteria they address.
 
-## Additional product features
+| Implemented capability | What Krikbuzz delivers | Rubric |
+| --- | --- | --- |
+| Authentication and authorization | Fan signup/login, salted password hashes, bearer sessions and server-enforced fan/admin roles | M1 |
+| Continuous live match | T10 deliveries every 2.5 seconds across match boundaries, persisted sequence numbers, legal-ball overs, runs, wickets and run rate; both innings scorecards | M2 |
+| Realtime delivery and recovery | WebSocket fan-out after PostgreSQL commit; ordered reconnect replay from the last applied sequence | M3 |
+| Fan predictions and leaderboard | Transactional over locking, unique picks per fan/game/innings/over, 10/3/0 scoring and live leaderboard updates | M4 |
+| Moderated fan chat | Authenticated per-match messages, rate limit of 5 per 10 seconds, AI moderation and HTTP 422 abuse rejection | M5 |
+| Grounded AI commentary and Ask | Outcome-specific Gemini-selected commentary plans rendered against each delivery; match Q&A from stored facts, unsupported-question refusal and nonblocking local fallbacks | M6 |
+| Responsive match centre | Mobile-first layout, loading/error/offline states, keyboard labels, reduced-motion support and dark mode | M7 |
+| Distributed realtime | Redis Pub/Sub across two deployed WebSocket gateways with one authoritative simulator and PostgreSQL replay | G1 |
+| Innings recap | Post-innings summary with three grounded highlights | G2 |
 
-- Independent 50-over ODI with separate scorecard, fan features and simulation clock.
-- Interactive delivery replay, innings worm and seeded chase-win estimates.
-- Complete archived games, Player of the Match and match-end celebration; the result panel does not pause the T10 delivery stream.
-- Commentary Studio: five editorial styles, three detail modes, Hindi/Hinglish options.
-- Three pinned match questions, 15 suggestions and custom typed or spoken questions.
+### Implemented bonus features
+
+- **Wicket push notifications:** opt-in Web Push alerts on supported browsers.
+- **Offline scorecard PWA:** cached public assets and recent match data, with ordered recovery on reconnect.
+- **Voice Ask:** supported browsers can take spoken match questions as well as typed queries.
+
+### Implemented beyond the official rubric
+
+- **Second independent ODI:** a complete 50-over India–Sri Lanka simulation with separate scorecard, fan features and simulation clock.
+- **Interactive delivery replay:** timeline, individual ball controls and autoplay.
+- **Match insights:** innings worm chart and seeded chase-win probability estimates.
+- **Completed-match archive:** full innings histories, deterministic Player of the Match and visual celebrations without stopping the T10 stream.
+- **Commentary Studio:** five original editorial styles, three detail modes and Hindi/Hinglish options.
+- **Expanded Ask experience:** three pinned match questions, 15 additional suggestions and custom typed or spoken questions.
 
 ## Architecture
 
@@ -68,11 +76,11 @@ PostgreSQL is authoritative: each delivery and settled prediction commit atomica
 
 | Check | Result |
 | --- | --- |
-| Automated tests | **34 tests**, including scoring, authorization, prediction locking, chat, replay, persistence and completion cadence |
+| Automated tests | **34/34 passed**, including scoring, authorization, prediction locking, chat, replay, persistence and completion cadence |
 | Public WebSocket fan-out (Dec 26) | **3,000/3,000** ordered deliveries to 50 simultaneous clients |
 | Public follow-up (Dec 26) | **600/600** deliveries; estimated p95 118 ms, max 132 ms (113 ms clock uncertainty) |
 | Recovery | Ordered replay, 3,000-ball return and persisted user data across restart verified |
-| Two Redis gateways (CI, Dec 26) | **300/300** ordered deliveries to 50 clients; cross-gateway chat and replay passed |
+| Two Redis gateways (CI, Dec 27) | **300/300** ordered deliveries to 50 clients; maximum observed local latency 5 ms; cross-gateway chat and replay passed |
 
 Performance results are specific sampled runs, not a claim of unlimited capacity. Full methodology and limitations are in the [engineering notes](docs/ENGINEERING.md). Current build/test and gateway checks are available in [GitHub Actions](https://github.com/SumitKurmii/krikbuzz-live/actions).
 
