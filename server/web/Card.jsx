@@ -47,7 +47,7 @@ function InningsCard({innings,score:s,card,roster,teams}){
     </section>
 }
 
-export function Card({balls,summary,historyReady=true,historyError='',retryHistory,teams=['India','Australia']}){
+export function Card({balls,summary,historyReady=true,historyError='',historyCachedAt=null,retryHistory,teams=['India','Australia']}){
     const last=balls.at(-1);
     const [choice,setChoice]=useState(null);
     if(!historyReady)return <section className="panel card history-state">
@@ -60,6 +60,7 @@ export function Card({balls,summary,historyReady=true,historyError='',retryHisto
     const selected=choice?.gameId===last.gameId?choice.innings:last.innings;
     return <section className="panel card">
         <h2>Scorecards · Match {last.gameId}</h2>
+        {historyCachedAt!==null&&<p className="inside" role="status">Saved scorecard · {new Date(historyCachedAt).toLocaleString()} {historyError&&<button type="button" className="link" onClick={retryHistory}>Retry</button>}</p>}
         <div className="innings-tabs" role="group" aria-label="Select an innings">
             {innings.map(({innings:number,score})=><button type="button" key={number} aria-pressed={selected===number}
                 onClick={()=>setChoice({gameId:last.gameId,innings:number})}>

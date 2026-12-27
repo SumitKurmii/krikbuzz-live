@@ -118,7 +118,7 @@ function App(){
     const {balls,chat,board,status,summary,snapshotVersion,clockOffset}=useLive();
     const [match,setMatch]=useState('demo');
     const {snapshot:odi,error:odiError}=useOdi(match==='odi-demo');
-    const {games,selectedGame,selectGame,viewBalls,historyReady,historyError,retryHistory,isLive}=useMatchView(balls,snapshotVersion);
+    const {games,selectedGame,selectGame,viewBalls,historyReady,historyError,historyCachedAt,retryHistory,isLive}=useMatchView(balls,snapshotVersion);
     const last=balls.at(-1);
     const viewed=viewBalls.at(-1);
     const [tab,setTab]=useState(0),[user,setUser]=useState(read('session')?.user),[modal,show]=useState(false);
@@ -150,7 +150,7 @@ function App(){
             <div className="layout">
                 <Hero balls={viewBalls} status={isLive?status:'Completed'}/>
                 <MatchCompletion score={viewed?.score} active={isLive&&match==='demo'} live={status==='Live'} clockOffset={clockOffset}/>
-                <Card balls={viewBalls} summary={isLive?summary:null} historyReady={historyReady} historyError={historyError} retryHistory={retryHistory}/>
+                <Card balls={viewBalls} summary={isLive?summary:null} historyReady={historyReady} historyError={historyError} historyCachedAt={historyCachedAt} retryHistory={retryHistory}/>
                 <MatchInsights balls={viewBalls} historyReady={historyReady} historyError={historyError} retryHistory={retryHistory} Chip={Chip} isLive={isLive} status={status}/>
                 <FanPanel canPredict={isLive}
                     predict={<Predict key={[last?.nextPrediction?.gameId,last?.nextPrediction?.innings,last?.nextPrediction?.over,user?.id].join('-')} window={last?.nextPrediction} user={user} login={login} enabled={status==='Live'}/>}

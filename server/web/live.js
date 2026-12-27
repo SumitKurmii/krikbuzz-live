@@ -40,7 +40,7 @@ export function useLive(){
         let target=initial.log.at(-1)?.seq??0;
         let buffer={...initial};
         let lastCheckpoint=buffer.cursor;
-        let serverOffset=0;
+        let serverOffset=0,boardRevision=0,socialTicket=0;
         const accept=next=>{
             if(next && next.seq>=(read('summary')?.seq??0)){
                 save('summary',next);
@@ -104,19 +104,27 @@ export function useLive(){
                     watchdog=setTimeout(()=>ws.close(),9500+Math.min(30000,pause));
                 };
                 arm();
+                let refreshedAfterReplay=false;
+                const refreshSocial=()=>{
+                    const ticket=++socialTicket,revision=boardRevision;
+                    const active=()=>!stopped&&socket===ws&&ticket===socialTicket;
+                    api(base+'summary').then(r=>{if(active())accept(r.summary)}).catch(()=>{});
+                    api(base+'chat').then(r=>{if(active())add(r.messages)}).catch(()=>{});
+                    // A slower HTTP snapshot must not overwrite a newer WS update.
+                    api(base+'leaderboard').then(r=>{if(active()&&revision===boardRevision)setBoard(r.leaderboard)}).catch(()=>{});
+                };
                 ws.onopen=()=>{
                     if(stopped||socket!==ws)return;
-                    setStatus(caughtUp(buffer,target)?'Live':'Catching up');
-                    api(base+'summary').then(r=>accept(r.summary)).catch(()=>{});
-                    api(base+'chat').then(r=>add(r.messages)).catch(()=>{});
-                    api(base+'leaderboard').then(r=>setBoard(r.leaderboard)).catch(()=>{});
+                    refreshedAfterReplay=caughtUp(buffer,target);
+                    setStatus(refreshedAfterReplay?'Live':'Catching up');
+                    refreshSocial();
                 };
                 ws.onmessage=({data})=>{
                     if(stopped||socket!==ws)return;
                     const msg=JSON.parse(data);
                     if(msg.type==='summary')return accept(msg.summary);
                     if(msg.type==='chat')return add([msg.message]);
-                    if(msg.type==='leaderboard')return setBoard(msg.leaderboard);
+                    if(msg.type==='leaderboard'){boardRevision++;return setBoard(msg.leaderboard);}
                     if(msg.type!=='ball')return;
                     const outcome=applyReplay(buffer,msg);
                     if(outcome==='gap')return ws.close();
@@ -127,6 +135,7 @@ export function useLive(){
                     if(caughtUp(buffer,target)){
                         if(outcome!=='display')checkpoint();
                         setStatus('Live');
+                        if(!refreshedAfterReplay){refreshedAfterReplay=true;refreshSocial();}
                     }
                 };
                 ws.onclose=()=>{if(socket===ws)retry()};

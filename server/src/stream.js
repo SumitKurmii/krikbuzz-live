@@ -71,6 +71,30 @@ export async function gameHistory(req,res) {
 
 export function attachHub(server, db) {
     const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096 });
+    const MAX_SOCIAL_QUEUE=64;
+    // Social events need the same replay boundary as balls. Keep a bounded
+    // per-socket buffer; a slow/overflowed client reconnects and refreshes
+    // durable chat, leaderboard and summary state instead of silently losing it.
+    function flushSocial(ws){
+        const pending=ws.pendingSocial??[];
+        ws.pendingSocial=[];
+        for(const payload of pending){
+            if(ws.readyState!==WebSocket.OPEN)return;
+            if(ws.bufferedAmount>=1048576){ws.close(1013,'Reconnect to refresh');return;}
+            ws.send(payload);
+        }
+    }
+    function publishSocial(event){
+        const payload=JSON.stringify(event);
+        for(const ws of wss.clients){
+            if(ws.readyState!==WebSocket.OPEN)continue;
+            if(ws.busy){
+                if(ws.pendingSocial.length>=MAX_SOCIAL_QUEUE){ws.close(1013,'Reconnect to refresh');continue;}
+                ws.pendingSocial.push(payload);
+            }else if(ws.bufferedAmount>=1048576)ws.close(1013,'Reconnect to refresh');
+            else ws.send(payload);
+        }
+    }
     // Each socket records the highest committed seq it needs. While a page
     // is loading, new broadcasts move this target forward. SQL is the buffer.
     async function replay(ws) {
@@ -95,11 +119,13 @@ export function attachHub(server, db) {
             ws.close(1011, 'Retry from last applied sequence');
         } finally {
             ws.busy = false;
+            flushSocial(ws);
         }
     }
     wss.on('connection', async (ws, req) => {
         ws.on('error', err => console.warn(err.message));
         ws.busy = true;
+        ws.pendingSocial=[];
         ws.target = 0;
         const params = new URL(req.url, 'http://localhost').searchParams;
         if ((params.get('matchId') ?? 'demo') !== 'demo') return ws.close(1008, 'Unknown match');
@@ -136,5 +162,5 @@ export function attachHub(server, db) {
             void replay(ws);
         }
     }
-    return { wss, publish, catchUp };
+    return { wss, publish, publishSocial, catchUp };
 }

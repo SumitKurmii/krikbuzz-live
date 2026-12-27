@@ -1,5 +1,6 @@
 import React,{useEffect,useState} from 'react';
-import {api,base} from './live';
+import {api,base,read,save} from './live';
+import {HISTORY_CACHE_KEY,historySnapshot,restoreHistory} from './historyCache';
 
 import {mergeGameBalls} from './stats';
 
@@ -11,6 +12,11 @@ export function useMatchView(balls,snapshotVersion=0){
     const [selectedGame,selectGame]=useState(null);
     const [history,setHistory]=useState({gameId:null,version:0,balls:[],ready:false,error:''});
     const [retry,setRetry]=useState(0);
+    useEffect(()=>{
+        const online=()=>setRetry(n=>n+1);
+        window.addEventListener('online',online);
+        return ()=>window.removeEventListener('online',online);
+    },[]);
     const isLive=selectedGame===null;
     const gameId=selectedGame??liveGame;
     const version=isLive?snapshotVersion:0;
@@ -22,24 +28,32 @@ export function useMatchView(balls,snapshotVersion=0){
     useEffect(()=>{
         if(!gameId)return;
         let active=true;
-        setHistory({gameId,version,balls:[],ready:false,error:''});
+        const cached=isLive?restoreHistory(read(HISTORY_CACHE_KEY),gameId):null;
+        setHistory({gameId,version,balls:cached?.balls??[],ready:!!cached,error:'',cachedAt:cached?.savedAt??null});
         api(base+'games/'+gameId+'/balls').then(data=>{
-            if(active)setHistory(old=>({gameId,version,balls:mergeGameBalls(gameId,data.balls,old.balls),ready:true,error:''}));
+            if(active)setHistory(old=>({gameId,version,balls:mergeGameBalls(gameId,data.balls,old.balls),ready:true,error:'',cachedAt:null}));
         }).catch(err=>{
             if(active)setHistory(old=>({...old,error:err.message}));
         });
         return ()=>{active=false};
-    },[gameId,retry,version]);
+    },[gameId,retry,version,isLive]);
     // Accumulate every delivery even when a long game exceeds the live cache.
     useEffect(()=>{
         if(!gameId||!isLive)return;
         setHistory(old=>old.gameId===gameId&&old.version===version?{...old,balls:mergeGameBalls(gameId,old.balls,balls)}:old);
     },[balls,gameId,isLive,version]);
     const matching=history.gameId===gameId&&history.version===version;
+    // Only cache an authoritative full-history response (and subsequent
+    // contiguous live deliveries), not a recent-window or an offline fallback.
+    useEffect(()=>{
+        if(!isLive||!matching||!history.ready||history.cachedAt!==null)return;
+        const snapshot=historySnapshot(gameId,history.balls);
+        if(snapshot)save(HISTORY_CACHE_KEY,snapshot);
+    },[history,isLive,matching,gameId]);
     const viewBalls=mergeGameBalls(gameId,matching?history.balls:[],isLive?balls:[])
         .filter(ball=>!isLive||ball.seq<=balls.at(-1)?.seq);
     return {games,selectedGame,selectGame,viewBalls,historyReady:matching&&history.ready,
-        historyError:matching?history.error:'',retryHistory:()=>setRetry(n=>n+1),isLive};
+        historyError:matching?history.error:'',historyCachedAt:matching?history.cachedAt:null,retryHistory:()=>setRetry(n=>n+1),isLive};
 }
 
 export function MatchTabs({match,setMatch,selectGame,liveScore,odiScore}){

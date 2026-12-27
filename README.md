@@ -13,7 +13,7 @@ A mobile-first cricket match centre with continuously simulated matches, real-ti
 
 [Technical walkthrough](WALKTHROUGH.md) · [Engineering and API reference](docs/ENGINEERING.md) · [Redis topology](docs/REDIS.md) · [CI results](https://github.com/SumitKurmii/krikbuzz-live/actions)
 
-![React](https://img.shields.io/badge/React-19-087ea4?logo=react&logoColor=white) ![Node](https://img.shields.io/badge/Node.js-24-339933?logo=node.js&logoColor=white) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Persistence-4169e1?logo=postgresql&logoColor=white) ![AWS](https://img.shields.io/badge/AWS-EC2-232f3e) ![Tests](https://img.shields.io/badge/Tests-34%20passing-238636)
+![React](https://img.shields.io/badge/React-19-087ea4?logo=react&logoColor=white) ![Node](https://img.shields.io/badge/Node.js-24-339933?logo=node.js&logoColor=white) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Persistence-4169e1?logo=postgresql&logoColor=white) ![AWS](https://img.shields.io/badge/AWS-EC2-232f3e) ![Tests](https://img.shields.io/badge/Tests-37%20regression%20tests-238636)
 
 > All scores are simulated, not a real-world live feed or historical ball-by-ball replay. The primary T10 uses India–Australia lineups; the separate ODI uses India–Sri Lanka 2011 final lineups. Earlier archived T10 games retain their original fictional names.
 
@@ -35,7 +35,7 @@ The following capabilities are implemented in the live application, not proposed
 | Realtime delivery and recovery | WebSocket fan-out after PostgreSQL commit; ordered reconnect replay from the last applied sequence | M3 |
 | Fan predictions and leaderboard | Transactional over locking, unique picks per fan/game/innings/over, 10/3/0 scoring and live leaderboard updates | M4 |
 | Moderated fan chat | Authenticated per-match messages, rate limit of 5 per 10 seconds, AI moderation and HTTP 422 abuse rejection | M5 |
-| Grounded AI commentary and Ask | Outcome-specific Gemini-selected commentary plans rendered against each delivery; match Q&A from stored facts, unsupported-question refusal and nonblocking local fallbacks | M6 |
+| Grounded AI commentary and Ask | Outcome-specific Gemini-selected commentary plans rendered against each delivery; match-wide and innings-specific Q&A from shared scorecard facts, unsupported-question refusal and nonblocking local fallbacks | M6 |
 | Responsive match centre | Mobile-first layout, loading/error/offline states, keyboard labels, reduced-motion support and dark mode | M7 |
 | Distributed realtime | Redis Pub/Sub across two deployed WebSocket gateways with one authoritative simulator and PostgreSQL replay | G1 |
 | Innings recap | Post-innings summary with three grounded highlights | G2 |
@@ -43,7 +43,7 @@ The following capabilities are implemented in the live application, not proposed
 ### Implemented bonus features
 
 - **Wicket push notifications:** opt-in Web Push alerts on supported browsers.
-- **Offline scorecard PWA:** cached public assets and recent match data, with ordered recovery on reconnect.
+- **Offline scorecard PWA:** cached public assets, the latest complete T10 game history up to its saved delivery, and ordered recovery on reconnect.
 - **Voice Ask:** supported browsers can take spoken match questions as well as typed queries.
 
 ### Implemented beyond the official rubric
@@ -75,13 +75,13 @@ flowchart LR
     F --> UI
 ```
 
-PostgreSQL is authoritative: each delivery and settled prediction commit atomically before broadcast. Redis distributes notifications, not durable state. Reconnects read ordered SQL history. The AI provider never supplies cricket statistics; the engine computes and validates them, with quotas and fallbacks keeping the score stream independent of AI.
+PostgreSQL is authoritative: each delivery and settled prediction commit atomically before broadcast. Redis distributes notifications, not durable state. Reconnects read ordered SQL history and flush bounded social updates after replay. The AI provider never supplies cricket statistics; the engine computes and validates them, with quotas and fallbacks keeping the score stream independent of AI.
 
 ## Measured verification
 
 | Check | Result |
 | --- | --- |
-| Automated tests | **34/34 passed**, including scoring, authorization, prediction locking, chat, replay, persistence and completion cadence |
+| Automated tests | **37 regression tests**, including scoring, authorization, prediction locking, chat, replay, persistence and completion cadence |
 | Public WebSocket fan-out (Dec 26) | **3,000/3,000** ordered deliveries to 50 simultaneous clients |
 | Public follow-up (Dec 26) | **600/600** deliveries; estimated p95 118 ms, max 132 ms (113 ms clock uncertainty) |
 | Recovery | Ordered replay, 3,000-ball return and persisted user data across restart verified |
@@ -106,7 +106,7 @@ Production uses AWS EC2 (Ubuntu), Nginx/TLS, systemd, native PostgreSQL on persi
 
 ## Design boundaries
 
-The required `demo` stream uses one persisted simulator; the separate `odi-demo` is an independent deterministic simulation and uses HTTP polling for its social features. AI calls use cached outcome plans, factual question classification and strict moderation limits rather than one expensive model request per delivery. At 100,000 fans, a transactional outbox, shared API limits, additional gateways and measured load tests would be needed. Push alerts and speech recognition depend on browser support. [Technical walkthrough](WALKTHROUGH.md)
+The required `demo` stream uses one persisted simulator and is the only match advertised by the WebSocket discovery endpoint `GET /api/matches`. The optional ODI remains independently accessible in the UI through its polling endpoint. AI calls use cached outcome plans, factual question classification and strict moderation limits rather than one expensive model request per delivery. At 100,000 fans, a transactional outbox, shared API limits, additional gateways and measured load tests would be needed. Push alerts and speech recognition depend on browser support. [Technical walkthrough](WALKTHROUGH.md)
 
 Real lineup references: [Cricket Australia](https://www.cricket.com.au/news/4397141/australia-v-india-fourth-t20i-gold-coast-stadium-carrara-toss-team-news-playing-xi-glenn-maxwell-mitch-marsh-suryakumar-yadav) and [BCCI](https://www.bcci.tv/news/article/toss-report-ind-v-sl-2011-cwc-final). Scores and player awards are generated solely by the simulators.
 

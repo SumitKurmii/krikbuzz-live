@@ -64,7 +64,7 @@ export function mountOdi(app){
         const last=snapshot.balls.at(-1),s=last.score;
         const over=s.inningsEnded?1:last.over+1;
         snapshot.nextPrediction=s.result||over>50?null:{gameId:s.gameId,innings:s.inningsEnded?2:s.innings,over};
-        const since=Number(req.query.since), game=Number(req.query.gameId);
+        const since=Number(req.query.since), game=req.query.gameId===undefined?snapshot.gameId:Number(req.query.gameId);
         if(Number.isSafeInteger(since)&&since>=0&&game===snapshot.gameId&&since<=snapshot.balls.at(-1).seq)
             snapshot.balls=snapshot.balls.filter(b=>b.seq>since);
         res.json(snapshot);

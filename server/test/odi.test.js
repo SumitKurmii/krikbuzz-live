@@ -34,7 +34,7 @@ test('independent ODI server clock, scorekeeping and roster isolation',()=>{
     assert.equal(beforeNextBall(state).roster,'t10-2025');
 });
 
-test('both public match summaries and independent deliveries advance via real HTTP', {timeout:60000}, async t=>{
+test('mandatory match discovery is isolated from the independent ODI polling API', {timeout:60000}, async t=>{
     const {openDatabase}=await import('../src/database.js');
     const {createApp}=await import('../src/app.js');
     const {once}=await import('node:events');
@@ -48,15 +48,18 @@ test('both public match summaries and independent deliveries advance via real HT
     const get=async path=>(await fetch(base+path)).json();
     await tick({force:true,draw:()=>({type:'DOT',runs:0})});
     const a=await get('');
-    assert.deepEqual(a.matches.map(m=>m.id),['demo','odi-demo']);
+    assert.deepEqual(a.matches.map(m=>m.id),['demo']);
     const first=await get('/odi-demo/balls');
     assert.equal(first.balls.at(-1).matchId,'odi-demo');
     Date.now.mock.mockImplementation(()=>now+2500);
     await tick({force:true,draw:()=>({type:'RUN',runs:1})});
     const b=await get(''),increment=await get('/odi-demo/balls?gameId='+first.gameId+'&since='+first.balls.at(-1).seq);
     assert.equal(b.matches[0].lastSeq,a.matches[0].lastSeq+1);
-    assert.equal(b.matches[1].lastSeq,a.matches[1].lastSeq+1);
+    assert.deepEqual(b.matches.map(m=>m.id),['demo']);
     assert.equal(increment.balls.length,1);
+    assert.equal(increment.balls[0].seq,first.balls.at(-1).seq+1);
+    const activeCursor=await get('/odi-demo/balls?since='+first.balls.at(-1).seq);
+    assert.deepEqual(activeCursor.balls,increment.balls);
     assert.equal((await get('/demo/balls?since=0')).balls.length,2);
     const token=(await (await fetch(base.replace('/matches','/auth/signup'),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:'ODI fan',email:'odi@test.com',password:'test-pass'})})).json()).token;
     const post=(path,body)=>fetch(base+path,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify(body)});

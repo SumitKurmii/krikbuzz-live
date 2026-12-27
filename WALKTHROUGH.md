@@ -8,11 +8,11 @@ A single timer generates a delivery every 2.5 seconds. The simulator locks the m
 
 ## 2. Recover a disconnected fan
 
-A fan who last applied sequence 410 reconnects with `/ws?matchId=demo&since=410`. The gateway reads 411 onward from PostgreSQL in ascending order. If a new delivery arrives during that query, it extends the replay target before switching to live updates. The client suppresses duplicates and retries from its last contiguous sequence on a gap. This is ordered application-level recovery, not exactly-once network delivery.
+A fan who last applied sequence 410 reconnects with `/ws?matchId=demo&since=410`. The gateway reads 411 onward from PostgreSQL in ascending order. If a new delivery arrives during that query, it extends the replay target before switching to live updates. The client suppresses duplicates and retries from its last contiguous sequence on a gap. This is ordered application-level recovery, not exactly-once network delivery. Social events during replay are queued in a bounded buffer, then sent after the ball replay. Durable chat, leaderboard and summary snapshots are refreshed on reconnect.
 
 ## 3. Keep AI grounded
 
-The engine calculates all runs, wickets, player totals and over statistics. Gemini selects only bounded, curated commentary plans or verified fact identifiers. Each delivery renders those plans against its own event state. Unsupported questions are refused; arbitrary model text cannot invent statistics. The AI work is asynchronous and cached, with rate budgets and deterministic fallbacks. Chat moderation is fail-closed when the provider is unavailable, except for explicitly safe predefined phrases.
+The engine calculates all runs, wickets, player totals and over statistics. The scorecard and Ask share batting calculations; a match-wide top-scorer query checks both innings. Gemini selects only bounded, curated commentary plans or verified fact identifiers. Each delivery renders those plans against its own event state. Questions about external competitions or unsupported statistics are refused; arbitrary model text cannot invent statistics. The AI work is asynchronous and cached, with rate budgets and deterministic fallbacks. Chat moderation is fail-closed when the provider is unavailable, except for explicitly safe predefined phrases.
 
 ## 4. Protect fan interactions
 

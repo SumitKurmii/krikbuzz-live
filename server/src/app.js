@@ -1,6 +1,6 @@
 import {mountPredictionResults} from './predictionResults.js';
 import {mountOdiPredictions} from './odiPredictions.js';
-import {mountOdi,odiSnapshot} from './odi.js';
+import {mountOdi} from './odi.js';
 import { mountAlerts } from './alerts.js';
 import { mountSummary } from './summary.js';
 import { commentary } from './ai.js';
@@ -17,15 +17,16 @@ export function createApp(db, ai = null, sendPush, { bus = null } = {}) {
     const annotate = commentary(ai);
     const app = express();
     const server = http.createServer(app);
-    const { wss, publish, catchUp } = attachHub(server, db);
+    const { wss, publish, publishSocial, catchUp } = attachHub(server, db);
     app.locals.db = db;
     app.use(express.json({ limit: '16kb' }));
     app.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
     app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
     app.get('/api/matches', async (_req, res) => {
         const { state } = await readMatch(db);
-        const now=Date.now(), odi=odiSnapshot(now), latest=odi.balls.at(-1);
-        res.json({ matches: [{ id: 'demo', lastSeq: state.seq, nextPrediction: predictionWindow(state), ...state }, {id:odi.id,lastSeq:latest.seq,format:'ODI',simulated:true,...latest.score}], serverTimeMs: now });
+        // The mandatory discovery contract enumerates WebSocket matches only.
+        // The additional ODI simulation has a separate polling endpoint.
+        res.json({ matches: [{ id: 'demo', lastSeq: state.seq, nextPrediction: predictionWindow(state), ...state }], serverTimeMs: Date.now() });
     });
     mountOdi(app);
     mountOdiPredictions(app);
@@ -35,12 +36,7 @@ export function createApp(db, ai = null, sendPush, { bus = null } = {}) {
     app.get('/api/matches/demo/games/:gameId/balls',gameHistory);
     mountAuth(app, tick);
     mountPredictions(app, readMatch);
-    function broadcastLocal(data) {
-        const payload = JSON.stringify(data);
-        for (const ws of wss.clients) {
-            if (ws.readyState===ws.OPEN && !ws.busy && ws.bufferedAmount<1048576) ws.send(payload);
-        }
-    }
+    const broadcastLocal=publishSocial;
     function broadcast(data) {
         broadcastLocal(data);
         bus?.publish(data);

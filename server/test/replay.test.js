@@ -82,3 +82,45 @@ test('persist, restart, resume, and publish while SQL replay is paused', {timeou
     assert.equal((await readMatch(db)).state.seq,5);
     assert.equal((await tick(force)).seq,6);
 });
+
+test('chat and leaderboard updates queued during ball replay arrive after catch-up',{timeout:45000},async t=>{
+    const db=await openDatabase(undefined,'memory://');
+    const paused=Promise.withResolvers(), resume=Promise.withResolvers();
+    let block=false;
+    const adapter={transaction:fn=>db.transaction(fn),async query(sql,args){
+        if(block&&sql.startsWith('SELECT event FROM balls')){
+            block=false;paused.resolve();await resume.promise;
+        }
+        return db.query(sql,args);
+    }};
+    const {server,wss,tick}=createApp(adapter);
+    server.listen(0,'127.0.0.1');await once(server,'listening');
+    t.after(async()=>{resume.resolve();for(const ws of wss.clients)ws.terminate();await new Promise(resolve=>server.close(resolve));await db.close();});
+    const origin='http://127.0.0.1:'+server.address().port+'/api/';
+    let token;
+    const post=(path,body)=>fetch(origin+path,{method:'POST',headers:{'content-type':'application/json',...(token?{authorization:'Bearer '+token}:{})},body:JSON.stringify(body)});
+    token=(await (await post('auth/signup',{email:'replay-fan@test.example',name:'Replay Fan',password:'test-password'})).json()).token;
+    assert.ok(token);
+    assert.equal((await post('matches/demo/predictions',{innings:1,over:1,bucket:'6-10'})).status,200);
+    for(let i=0;i<5;i++)await tick(force);
+    block=true;
+    const ws=new WebSocket(origin.replace('http','ws').replace('/api/','/ws?matchId=demo&since=4'));
+    const frames=[],done=Promise.withResolvers();
+    ws.onmessage=e=>{frames.push(JSON.parse(e.data));if(frames.some(f=>f.type==='leaderboard')&&frames.some(f=>f.type==='chat'))done.resolve();};
+    await paused.promise;
+    assert.equal((await post('matches/demo/chat',{text:'Hello'})).status,200);
+    await tick(force);
+    // Await the asynchronous leaderboard query while the socket is still replaying.
+    const until=Date.now()+5000;
+    while([...wss.clients][0]?.pendingSocial?.length<2&&Date.now()<until)await new Promise(r=>setTimeout(r,10));
+    assert.equal([...wss.clients][0].pendingSocial.length,2);
+    resume.resolve();
+    await done.promise;
+    assert.deepEqual(frames.filter(f=>f.type==='ball').map(f=>f.seq),[5,6]);
+    assert.deepEqual(frames.map(f=>f.type),['ball','ball','chat','leaderboard']);
+    assert.equal(frames.find(f=>f.type==='chat').message.text,'Hello');
+    assert.equal(frames.find(f=>f.type==='leaderboard').leaderboard[0].points,10);
+    const live=once(ws,'message');await tick(force);
+    assert.equal(JSON.parse((await live)[0].data).seq,7);
+    ws.close();
+});
