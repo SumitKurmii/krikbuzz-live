@@ -1,12 +1,17 @@
 # Krikbuzz Live
 
+> [!TIP]
+> **[▶ Open the live demo](https://krikbuzz-13-239-96-140.sslip.io/)**
+>
+> Public AWS-hosted match centre. No sign-in required to view live scores.
+
 ![Krikbuzz Live project banner](docs/assets/krikbuzz-banner.svg)
 
 A mobile-first cricket match centre with continuously simulated matches, real-time WebSocket scores, grounded AI commentary, predictions, and moderated fan chat.
 
 **India AI Open · Round 2 · Sumit Kurmi**
 
-[Live demo](https://krikbuzz-13-239-96-140.sslip.io/) · [Technical walkthrough](WALKTHROUGH.md) · [Engineering and API reference](docs/ENGINEERING.md) · [Redis topology](docs/REDIS.md) · [CI results](https://github.com/SumitKurmii/krikbuzz-live/actions)
+[Technical walkthrough](WALKTHROUGH.md) · [Engineering and API reference](docs/ENGINEERING.md) · [Redis topology](docs/REDIS.md) · [CI results](https://github.com/SumitKurmii/krikbuzz-live/actions)
 
 ![React](https://img.shields.io/badge/React-19-087ea4?logo=react&logoColor=white) ![Node](https://img.shields.io/badge/Node.js-24-339933?logo=node.js&logoColor=white) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Persistence-4169e1?logo=postgresql&logoColor=white) ![AWS](https://img.shields.io/badge/AWS-EC2-232f3e) ![Tests](https://img.shields.io/badge/Tests-34%20passing-238636)
 
